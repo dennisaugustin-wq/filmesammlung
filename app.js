@@ -25,6 +25,9 @@
     daten: { Sammlung: null, Wunschliste: null },
     postersSupported: true,
     posters: loadPosterCache(),
+    genres: loadGenreCache(),
+    genresSupported: true,
+    dekadenOffen: store.get("fs_dekaden") === "1",
   };
 
   /* ------------------------------------------------------------ API */
@@ -63,6 +66,22 @@
   }
   const pkey = (titel, jahr) => `${titel}|${jahr || ""}`;
 
+  function loadGenreCache() {
+    try { return JSON.parse(store.get("fs_genres") || "{}"); } catch { return {}; }
+  }
+  function saveGenreCache() {
+    const nurTreffer = {};
+    Object.keys(state.genres).forEach((k) => { if (state.genres[k] && state.genres[k].length) nurTreffer[k] = state.genres[k]; });
+    store.set("fs_genres", JSON.stringify(nurTreffer));
+  }
+  /** TMDB-Genre-IDs → deutsche Namen */
+  const GENRE_NAMEN = {
+    28: "Action", 12: "Abenteuer", 16: "Animation", 35: "Komödie", 80: "Krimi", 99: "Dokumentarfilm",
+    18: "Drama", 10751: "Familie", 14: "Fantasy", 36: "Historie", 27: "Horror", 10402: "Musik",
+    9648: "Mystery", 10749: "Liebesfilm", 878: "Science-Fiction", 10770: "TV-Film", 53: "Thriller",
+    10752: "Kriegsfilm", 37: "Western",
+  };
+
   function posterHtml(titel, jahr, size, url) {
     const k = pkey(titel, jahr);
     const u = url || state.posters[k] || "";
@@ -78,7 +97,7 @@
     if (!state.postersSupported) return;
     items.forEach((x) => {
       const k = pkey(x.titel, x.jahr);
-      if (state.posters[k] || posterVersucht.has(k)) return;
+      if ((state.posters[k] && (state.genres[k] || !state.genresSupported)) || posterVersucht.has(k)) return;
       posterVersucht.add(k);
       posterQueue.set(k, { titel: x.titel, jahr: x.jahr || "" });
     });
@@ -111,12 +130,16 @@
       const r = await api("posters", { filme: batch });
       Object.assign(state.posters, r.poster || {});
       savePosterCache();
+      if (r.genres) { Object.assign(state.genres, r.genres); saveGenreCache(); }
+      else state.genresSupported = false;
       applyPosters();
+      if (state.tab === "stats") renderGenres();
     } catch (e) {
       if (/unbekannte aktion/i.test(e.message)) { state.postersSupported = false; posterQueue.clear(); }
       else batch.forEach((f) => posterVersucht.delete(pkey(f.titel, f.jahr))); // Netzfehler: später erneut
     } finally { posterLaeuft--; }
     if (posterQueue.size) setTimeout(flushPosters, 60);
+    else if (state.tab === "stats" && !posterLaeuft) renderGenres();
   }
   function applyPosters() {
     $$(".poster:not(.has-img)").forEach((el) => {
@@ -760,9 +783,46 @@
     const byFormat = {};
     S.forEach((x) => { const f = x.format || "Ohne Format"; byFormat[f] = (byFormat[f] || 0) + 1; });
     const fmtRows = Object.entries(byFormat).sort((a, b) => b[1] - a[1]);
-    const byDec = {};
-    S.forEach((x) => { const j = parseInt(x.jahr, 10); if (j > 1880) { const d = Math.floor(j / 10) * 10; byDec[d] = (byDec[d] || 0) + 1; } });
-    const decRows = Object.entries(byDec).sort((a, b) => b[0] - a[0]);
+    const mitJahr = S.filter((x) => parseInt(x.jahr, 10) > 1880).map((x) => ({ ...x, j: parseInt(x.jahr, 10) }));
+    const proJahr = {};
+    mitJahr.forEach((x) => { (proJahr[x.j] = proJahr[x.j] || []).push(x); });
+    const jahre = Object.keys(proJahr).map(Number);
+    let jahrHtml = "";
+    if (jahre.length) {
+      const sortiert = mitJahr.slice().sort((a, b) => a.j - b.j);
+      const aeltester = sortiert[0], neuester = sortiert[sortiert.length - 1];
+      const median = sortiert[Math.floor((sortiert.length - 1) / 2)].j;
+      const staerkstes = jahre.sort((a, b) => proJahr[b].length - proJahr[a].length || b - a)[0];
+      const von = aeltester.j, bis = Math.max(neuester.j, new Date().getFullYear());
+      const maxN = proJahr[staerkstes].length;
+      let saeulen = "";
+      for (let y = von; y <= bis; y++) {
+        const n = (proJahr[y] || []).length;
+        const h = n ? Math.max(8, Math.round((n / maxN) * 100)) : 2;
+        const lbl = y % 5 === 0 || ((y === von || y === bis) && Math.abs(y - Math.round(y / 5) * 5) >= 3) ? `<span class="tl-y">${y}</span>` : "";
+        saeulen += n
+          ? `<button class="tl-bar" data-jahr="${y}" aria-label="${y}: ${n} ${n === 1 ? "Film" : "Filme"}"><span class="tl-n">${n}</span><i style="height:${h}%"></i>${lbl}</button>`
+          : `<span class="tl-bar leer" aria-hidden="true"><i style="height:${h}%"></i>${lbl}</span>`;
+      }
+      const fakt = (label, wert, unter, jahr) => `<button class="fakt" ${jahr ? `data-jahr="${jahr}"` : "disabled"}><span class="fl">${label}</span><span class="fw tnum">${wert}</span><span class="fu">${esc(unter)}</span></button>`;
+      jahrHtml = `<p class="section-title">Erscheinungsjahre</p>
+      <div class="fakten">
+        ${fakt("Ältester Film", aeltester.j, aeltester.titel, aeltester.j)}
+        ${fakt("Neuester Film", neuester.j, neuester.titel, neuester.j)}
+        ${fakt("Stärkstes Jahr", staerkstes, `${maxN} Filme`, staerkstes)}
+        ${fakt("Typisches Jahr", median, "Mitte deiner Sammlung", 0)}
+      </div>
+      <div class="group-card" style="margin-top:12px">
+        <button class="row row-btn disclosure" id="dek-toggle" aria-expanded="${state.dekadenOffen}" aria-controls="dek-body">
+          <span class="grow">Zeitstrahl</span><span class="value">${von}–${bis}</span>${icon("chev").replace("<svg", '<svg class="chev"')}
+        </button>
+        <div class="disclosure-body${state.dekadenOffen ? " open" : ""}" id="dek-body"><div class="disclosure-inner">
+          <div class="timeline" id="timeline">${saeulen}</div>
+          <p class="tl-hint">Tippe auf eine Säule, um die Filme des Jahres zu sehen.</p>
+        </div></div>
+      </div>
+      ${mitJahr.length < S.length ? `<p class="section-note">${S.length - mitJahr.length} Filme ohne Jahr sind nicht mitgezählt.</p>` : ""}`;
+    }
     const recent = S.concat(W).filter((x) => parseDatum(x.hinzugefuegtAm)).sort((a, b) => parseDatum(b.hinzugefuegtAm) - parseDatum(a.hinzugefuegtAm)).slice(0, 12);
     const max = (rows) => Math.max(1, ...rows.map((r) => r[1]));
     const bars = (rows, label) => { const m = max(rows); return rows.map(([k, v]) => `<div class="bar-row"><span class="lbl">${esc(label(k))}</span><span class="bar"><i style="width:${(v / m) * 100}%"></i></span><span class="v">${v}</span></div>`).join(""); };
@@ -774,7 +834,10 @@
       </div>
       ${recent.length ? `<p class="section-title">Zuletzt hinzugefügt</p><div class="shelf">${recent.map((x, i) => `<button class="tile" data-r="${i}">${posterHtml(x.titel, x.jahr, "")}<div class="t">${esc(x.titel)}</div><div class="m">${esc(x.hinzugefuegtAm)}</div></button>`).join("")}</div>` : ""}
       ${fmtRows.length ? `<p class="section-title">Sammlung nach Format</p><div class="group-card">${bars(fmtRows, (k) => k)}</div>` : ""}
-      ${decRows.length ? `<p class="section-title">Sammlung nach Jahrzehnt</p><div class="group-card">${bars(decRows, (k) => `${k}er`)}</div>` : ""}
+      <p class="section-title">Sammlung nach Genre</p>
+      <div class="group-card" id="genre-card"></div>
+      <p class="section-note" id="genre-note" hidden></p>
+      ${jahrHtml}
       <p class="section-title">Einstellungen</p>
       <div class="group-card">
         <div class="row"><span class="grow">Cover-Bilder</span><span class="value">${state.postersSupported ? "Aktiv" : "Skript-Update nötig"}</span></div>
@@ -785,7 +848,67 @@
     $$("[data-go]", body).forEach((b) => b.addEventListener("click", () => { state.liste = b.dataset.go; $("#lists-title").textContent = state.liste; switchTab("lists"); }));
     $$("[data-r]", body).forEach((b) => b.addEventListener("click", () => showEntry(recent[+b.dataset.r])));
     $("#logout-btn").addEventListener("click", logout);
+    const dek = $("#dek-toggle", body);
+    if (dek) dek.addEventListener("click", () => {
+      state.dekadenOffen = !state.dekadenOffen;
+      store.set("fs_dekaden", state.dekadenOffen ? "1" : "0");
+      dek.setAttribute("aria-expanded", String(state.dekadenOffen));
+      $("#dek-body", body).classList.toggle("open", state.dekadenOffen);
+      if (state.dekadenOffen) zeitstrahlAnsEnde();
+    });
+    const zeitstrahlAnsEnde = () => { const tl = $("#timeline", body); if (tl) tl.scrollLeft = tl.scrollWidth; };
+    if (state.dekadenOffen) requestAnimationFrame(zeitstrahlAnsEnde);
+    $$("[data-jahr]", body).forEach((b) => b.addEventListener("click", () => filmeDesJahres(+b.dataset.jahr, proJahr[b.dataset.jahr] || [])));
     beobachtePoster(body);
+    renderGenres();
+    wantPosters(S); // Genres (und Cover) für die ganze Sammlung nachladen
+  }
+
+  function filmeDesJahres(jahr, filme) {
+    const liste = document.createElement("div");
+    liste.className = "cands";
+    liste.style.marginTop = "0";
+    filme.slice().sort((a, b) => a.titel.localeCompare(b.titel, "de")).forEach((x) => {
+      const b = document.createElement("button");
+      b.className = "row row-btn film-row";
+      b.innerHTML = `${posterHtml(x.titel, x.jahr, "sm")}<div class="grow"><div class="t">${esc(x.titel)}</div><div class="m">${x.format ? `<span class="chip">${esc(x.format)}</span>` : ""}</div></div>`;
+      b.addEventListener("click", () => showEntry(x));
+      liste.append(b);
+    });
+    sheet({ title: `${jahr} · ${filme.length} ${filme.length === 1 ? "Film" : "Filme"}`, body: liste });
+    beobachtePoster(liste);
+  }
+
+  /** Genre-Übersicht: ein Film mit mehreren Genres zählt bei jedem davon. */
+  function renderGenres() {
+    const card = $("#genre-card"), note = $("#genre-note");
+    if (!card || !state.daten.Sammlung) return;
+    const S = gruppieren(state.daten.Sammlung);
+    if (!state.genresSupported) {
+      card.innerHTML = `<div class="row secondary">Für Genres braucht dein Apps Script die Version 3.3.</div>`;
+      note.hidden = true;
+      return;
+    }
+    const zaehler = {};
+    let bekannt = 0;
+    S.forEach((x) => {
+      const ids = state.genres[pkey(x.titel, x.jahr)];
+      if (!ids || !ids.length) return;
+      bekannt++;
+      ids.forEach((id) => { const n = GENRE_NAMEN[id]; if (n) zaehler[n] = (zaehler[n] || 0) + 1; });
+    });
+    const rows = Object.entries(zaehler).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "de"));
+    if (!rows.length) {
+      card.innerHTML = spinner(posterLaeuft || posterQueue.size ? "Genres werden geladen …" : "Noch keine Genres gefunden");
+    } else {
+      const m = Math.max(...rows.map((r) => r[1]));
+      card.innerHTML = rows.map(([k, v]) => `<div class="bar-row"><span class="lbl">${esc(k)}</span><span class="bar"><i style="width:${(v / m) * 100}%"></i></span><span class="v">${v}</span></div>`).join("");
+    }
+    const laedt = posterLaeuft > 0 || posterQueue.size > 0;
+    note.hidden = false;
+    note.textContent = laedt
+      ? `Genres werden geladen … ${bekannt} von ${S.length} Filmen`
+      : `${bekannt} von ${S.length} Filmen haben ein Genre. Filme mit mehreren Genres zählen mehrfach.`;
   }
 
   /* ------------------------------------------------------------ Start */
