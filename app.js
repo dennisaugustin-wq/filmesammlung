@@ -4,7 +4,7 @@
 
   const API = "https://script.google.com/macros/s/AKfycbw1l_K8sPp02cIPQjlzTwxGxG6Ce2B_oQ6KMKc6G6sQk6-MDACaYW71OlzWOaRWtibzqA/exec";
   const FORMATE_STD = ["DVD", "Blu-ray", "4K UHD", "Sonstiges"];
-  const TABS = ["scan", "search", "lists", "stats"];
+  const TABS = ["scan", "search", "lists", "stats", "shop"];
 
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
@@ -291,6 +291,7 @@
       if (tab !== "scan") window.scrollTo({ top: 0, behavior: "smooth" });
       return;
     }
+    if (tab !== "scan" && state.scanZiel) { state.scanZiel = null; scanBanner(); }
     state.tab = tab;
     closeSheet(true, true);
     $$(".view").forEach((v) => (v.hidden = v.dataset.view !== tab));
@@ -386,12 +387,27 @@
     $(".finder").classList.add("hit");
     pauseScanner();
     if (torchOn) setTorch(false);
-    lookupEan(text, { onDone: resumeScanner });
+    eanGefunden(text);
+  }
+
+  /** Gescannte/getippte EAN: normal prüfen – oder zurück in den Shop, wenn von dort gestartet. */
+  function eanGefunden(ean) {
+    if (state.scanZiel === "shop") {
+      state.scanZiel = null;
+      scanBanner();
+      switchTab("shop");
+      shopMitEan(String(ean).replace(/\D/g, ""));
+      return;
+    }
+    lookupEan(ean, { onDone: resumeScanner });
+  }
+  function scanBanner() {
+    $(".scan-title").textContent = state.scanZiel === "shop" ? "Barcode für den Shop scannen" : "Barcode scannen";
   }
 
   $("#manual-btn").addEventListener("click", () => {
     pauseScanner();
-    eanDialog((ean) => lookupEan(ean, { onDone: resumeScanner }), resumeScanner);
+    eanDialog((ean) => eanGefunden(ean), resumeScanner);
   });
 
   function eanDialog(onEan, onCancel) {
@@ -766,6 +782,201 @@
       foot = b;
     }
     const s = sheet({ title: wish ? "Wunschliste" : "Sammlung", body, foot });
+  }
+
+
+  /* ------------------------------------------------------------ Shop */
+
+  const shop = { film: null, format: "", ean: "", anfrage: 0 };
+  const euro = (n) => Number(n).toLocaleString("de-DE", { style: "currency", currency: "EUR" });
+  const FORMAT_WAHL = ["Alle", "DVD", "Blu-ray", "4K UHD"];
+
+  let shopTimer;
+  $("#shop-q").addEventListener("input", (e) => {
+    const v = e.target.value.trim();
+    clearTimeout(shopTimer);
+    shop.film = null; shop.ean = "";
+    $("#shop-ergebnis").innerHTML = "";
+    if (/^\d{8,14}$/.test(v)) { $("#shop-vorschlaege").innerHTML = ""; shopAuswahlEan(v); return; }
+    $("#shop-auswahl").innerHTML = "";
+    if (v.length < 2 || /^\d+$/.test(v)) { $("#shop-vorschlaege").innerHTML = ""; return; }
+    shopTimer = setTimeout(() => shopVorschlaege(v), 400);
+  });
+  $("#shop-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const v = $("#shop-q").value.trim();
+    if (/^\d{8,14}$/.test(v)) { shopSuchen(); return; }
+    const erster = $("#shop-vorschlaege [data-k]");
+    if (erster) erster.click();
+    else if (v.length >= 2) { shopWaehlen({ titel: v, jahr: "", poster: "" }); }
+    $("#shop-q").blur();
+  });
+  $("#shop-scan").addEventListener("click", () => {
+    state.scanZiel = "shop";
+    switchTab("scan");
+    scanBanner();
+  });
+
+  async function shopVorschlaege(q) {
+    const nr = ++shop.anfrage;
+    const box = $("#shop-vorschlaege");
+    box.innerHTML = spinner("Suche …");
+    try {
+      const r = await api("searchTitle", { titel: q });
+      if (nr !== shop.anfrage) return;
+      const k = (r.kandidaten || []).slice(0, 6);
+      box.innerHTML = "";
+      if (!k.length) { box.innerHTML = `<div class="empty" style="padding:24px 32px">Kein Film gefunden.</div>`; return; }
+      const liste = candidateList(k, shopWaehlen);
+      liste.style.margin = "12px 16px 0";
+      box.append(liste);
+      wantPosters(k.filter((x) => !x.poster));
+    } catch (e) { if (nr === shop.anfrage) { box.innerHTML = ""; toast(e.message, "err"); } }
+  }
+
+  function shopWaehlen(k) {
+    shop.film = { titel: k.titel, jahr: k.jahr || "", poster: k.poster || "" };
+    shop.ean = "";
+    $("#shop-vorschlaege").innerHTML = "";
+    $("#shop-ergebnis").innerHTML = "";
+    $("#shop-q").value = k.titel;
+    const box = $("#shop-auswahl");
+    box.innerHTML = `<div class="shop-card">
+        <div class="res-head">${posterHtml(k.titel, k.jahr, "md", k.poster)}<div class="grow" style="min-width:0"><h3>${esc(k.titel)}</h3>
+          <div class="meta">${k.jahr ? `<span>${esc(k.jahr)}</span>` : ""}${k.originaltitel && k.originaltitel !== k.titel ? `<span>${esc(k.originaltitel)}</span>` : ""}</div></div></div>
+        <p class="field-label" style="margin-top:16px">Welches Format?</p>
+        <div class="segmented" data-n="4" role="radiogroup" id="shop-fmt">
+          ${FORMAT_WAHL.map((f) => `<button type="button" role="radio" data-f="${esc(f)}">${esc(f)}</button>`).join("")}
+          <span class="seg-thumb" aria-hidden="true"></span></div>
+        <button class="btn btn-primary" id="shop-los">Preise suchen</button>
+      </div>`;
+    const aktuell = shop.format || "Alle";
+    syncSeg($("#shop-fmt"), aktuell);
+    $$("#shop-fmt button").forEach((b) => b.addEventListener("click", () => { shop.format = b.dataset.f === "Alle" ? "" : b.dataset.f; syncSeg($("#shop-fmt"), b.dataset.f); }));
+    $("#shop-los").addEventListener("click", shopSuchen);
+    beobachtePoster(box);
+  }
+
+  function shopAuswahlEan(ean) {
+    shop.ean = ean; shop.film = null;
+    $("#shop-auswahl").innerHTML = `<div class="shop-card">
+        <div class="row" style="padding:0 0 14px"><span class="grow">EAN</span><span class="value tnum">${esc(ean)}</span></div>
+        <button class="btn btn-primary" id="shop-los">Preise suchen</button></div>`;
+    $("#shop-los").addEventListener("click", shopSuchen);
+  }
+
+  function shopMitEan(ean) {
+    $("#shop-q").value = ean;
+    $("#shop-vorschlaege").innerHTML = "";
+    shopAuswahlEan(ean);
+    shopSuchen();
+  }
+
+  async function shopSuchen() {
+    const nr = ++shop.anfrage;
+    const out = $("#shop-ergebnis");
+    const btn = $("#shop-los");
+    if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spin"></span>Preise suchen'; }
+    out.innerHTML = spinner("Preise werden gesucht …");
+    try {
+      let film = shop.film;
+      const anfrage = shop.ean ? { ean: shop.ean } : { titel: film.titel, jahr: film.jahr || undefined, format: shop.format || undefined };
+      const [preise, info] = await Promise.all([
+        api("shop", anfrage),
+        shop.ean ? api("scan", { ean: shop.ean }).catch(() => null) : Promise.resolve(null),
+      ]);
+      if (nr !== shop.anfrage) return;
+      if (info) {
+        const p = info.produkt || (info.treffer || [])[0];
+        if (p) {
+          film = { titel: p.titel, jahr: p.jahr || "", poster: p.poster || "", format: p.format || "" };
+        }
+      }
+      kompaktKopf(film);
+      shopZeigen(preise, film);
+    } catch (e) {
+      if (nr !== shop.anfrage) return;
+      out.innerHTML = "";
+      toast(/unbekannte aktion/i.test(e.message) ? "Für den Shop braucht dein Apps Script die Version 3.4." : e.message, "err");
+    } finally {
+      const b = $("#shop-los");
+      if (b) { b.disabled = false; b.textContent = "Preise suchen"; }
+    }
+  }
+
+  /** Nach der Suche: Film klein oben, damit alles auf einen Bildschirm passt. */
+  function kompaktKopf(film) {
+    const box = $("#shop-auswahl");
+    const f = film || { titel: "EAN " + shop.ean, jahr: "" };
+    const format = shop.ean ? (f.format || "") : "";
+    box.innerHTML = `<div class="shop-kopf">
+        ${posterHtml(f.titel, f.jahr, "sm", f.poster)}
+        <div class="grow" style="min-width:0"><div class="kt">${esc(f.titel)}</div>
+          <div class="km">${f.jahr ? `<span>${esc(f.jahr)}</span>` : ""}${format ? `<span class="chip">${esc(format)}</span>` : ""}${shop.ean ? `<span class="tnum">${esc(shop.ean)}</span>` : ""}</div></div>
+      </div>
+      ${shop.ean ? "" : `<div class="segmented kopf-fmt" data-n="4" role="radiogroup" id="kopf-fmt" aria-label="Format">
+        ${FORMAT_WAHL.map((x) => `<button type="button" role="radio" data-f="${esc(x)}">${esc(x)}</button>`).join("")}
+        <span class="seg-thumb" aria-hidden="true"></span></div>`}`;
+    const seg = $("#kopf-fmt", box);
+    if (seg) {
+      syncSeg(seg, shop.format || "Alle");
+      $$("button", seg).forEach((b) => b.addEventListener("click", () => {
+        const neu = b.dataset.f === "Alle" ? "" : b.dataset.f;
+        if (neu === shop.format) return;
+        shop.format = neu;
+        syncSeg(seg, b.dataset.f);
+        shopSuchen();
+      }));
+    }
+    beobachtePoster(box);
+    if (film && !film.poster) wantPosters([film]);
+  }
+
+  function shopZeigen(r, film) {
+    const out = $("#shop-ergebnis");
+    const titel = film ? film.titel : "";
+    const fw = shop.ean ? "" : ({ "DVD": "DVD", "Blu-ray": "Blu-ray", "4K UHD": "4K" }[shop.format] || "");
+    const suchwort = shop.ean || titel;
+    const links = [
+      { name: "medimops (momox)", sub: "Suche schon ausgefüllt", url: `https://www.medimops.de/produkte-C0/?fcIsSearch=1&searchparam=${encodeURIComponent(shop.ean || (titel + (fw ? " " + fw : "")))}` },
+      { name: "rebuy", sub: "Suche schon ausgefüllt", url: `https://www.rebuy.de/kaufen/suchen?q=${encodeURIComponent(suchwort)}` },
+    ];
+    // Günstigste zuerst – inklusive Versand; Angebote ohne Versandangabe ans Ende
+    const nachPreis = (a, b) => (a.versand === null) - (b.versand === null) || a.gesamt - b.gesamt;
+    const gebraucht = (r.gebraucht || []).slice().sort(nachPreis);
+    const neu = (r.neu || []).slice().sort(nachPreis);
+    const karte = (label, dot, a) => a
+      ? `<a class="preis" href="${esc(a.url)}" target="_blank" rel="noopener"><span class="pl"><span class="dot" style="background:${dot}"></span>${label}</span>
+          <span class="pw">${euro(a.gesamt)}</span><span class="pu">${a.versand === null ? "zzgl. Versand" : a.versand ? "inkl. " + euro(a.versand) + " Versand" : "Versand kostenlos"}${a.zustand ? " · " + esc(a.zustand) : ""}</span></a>`
+      : `<div class="preis leer"><span class="pl"><span class="dot" style="background:${dot}"></span>${label}</span><span class="pw">Nichts gefunden</span></div>`;
+    const linksHtml = `<p class="section-title">Direkt suchen bei</p><div class="group-card">${links.map((l) => `
+      <a class="row row-btn shoplink" href="${esc(l.url)}" target="_blank" rel="noopener">
+        <span class="logo" style="background:var(--fill);color:var(--tint)">${icon("bag")}</span>
+        <div class="grow"><div>${esc(l.name)}</div><div class="sub">${esc(l.sub)}</div></div>
+        ${icon("out").replace("<svg", '<svg class="out"')}
+      </a>`).join("")}</div>
+`;
+    let html = "";
+    if (!r.ebay) {
+      html += `<p class="section-title">eBay</p><div class="group-card"><div class="row secondary">eBay ist im Skript noch nicht eingerichtet (Schlüssel EBAY_CLIENT_ID und EBAY_CLIENT_SECRET fehlen).</div></div>`;
+    } else {
+      html += `<div class="section-row"><p class="section-title">eBay · Deutschland, inkl. Versand</p>${gebraucht.length + neu.length > 2 ? `<button class="mini-link" id="mehr-btn">Alle ${gebraucht.length + neu.length}</button>` : ""}</div>
+        <div class="preis-paar">${karte("Gebraucht", "var(--green)", gebraucht[0])}${karte("Neu", "var(--tint)", neu[0])}</div>`;
+      const alleListe = gebraucht.concat(neu).sort(nachPreis);
+      shop.alleHtml = `<div class="cands" style="margin-top:0">${alleListe.map((a) => `
+          <a class="row row-btn angebot" href="${esc(a.url)}" target="_blank" rel="noopener">
+            ${a.bild ? `<img src="${esc(a.bild)}" alt="" loading="lazy">` : ""}
+            <div class="grow" style="min-width:0"><div class="t">${esc(a.titel)}</div>
+              <div class="m" style="font-size:13px;color:var(--label-2);margin-top:3px;display:flex;gap:6px;align-items:center">${a.zustand ? `<span class="chip">${esc(a.zustand)}</span>` : ""}${a.format ? `<span>${esc(a.format)}</span>` : ""}</div></div>
+            <div class="p"><strong>${euro(a.gesamt)}</strong><span>${a.versand === null ? "zzgl. Versand" : a.versand ? "inkl. Versand" : "frei Haus"}</span></div>
+          </a>`).join("")}</div>`;
+      if (!gebraucht.length && !neu.length) html += `<p class="section-note">Bei eBay gerade keine passenden Angebote aus Deutschland${shop.format ? " als " + esc(shop.format) : ""}.</p>`;
+    }
+    html += linksHtml;
+    out.innerHTML = html;
+    window.scrollTo(0, 0);
+    const mehr = $("#mehr-btn", out);
+    if (mehr) mehr.addEventListener("click", () => sheet({ title: "Alle eBay-Angebote", body: shop.alleHtml }));
   }
 
   /* ------------------------------------------------------------ Übersicht */

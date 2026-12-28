@@ -35,6 +35,9 @@
       <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 5v6h-6"/></symbol>
       <symbol id="i-film" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 3v18M16 3v18M4 8h4M4 12h4M4 16h4M16 8h4M16 12h4M16 16h4"/></symbol>
       <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></symbol>
+      <symbol id="i-bag" viewBox="0 0 24 24"><path d="M5 8h14l-1.2 11.2a2 2 0 0 1-2 1.8H8.2a2 2 0 0 1-2-1.8z"/><path d="M9 10V7a3 3 0 0 1 6 0v3"/></symbol>
+      <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.8l1.4-2h4.6l1.4 2h1.8A2.5 2.5 0 0 1 20 8.5v8a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5z"/><circle cx="12" cy="12.5" r="3.5"/></symbol>
+      <symbol id="i-out" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/></symbol>
       <symbol id="i-chev" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
     </defs>
   </svg>
@@ -106,12 +109,27 @@
       <div id="stats-body"></div>
     </section>
 
+    <!-- Shop -->
+    <section class="view view-page" data-view="shop" hidden>
+      <header class="nav"><h1 class="large-title">Shop</h1>
+        <form id="shop-form" class="search-field shop-field" role="search">
+          <svg><use href="#i-search"/></svg>
+          <input id="shop-q" type="search" enterkeyhint="search" placeholder="Titel oder EAN" autocomplete="off" aria-label="Film suchen: Titel oder EAN">
+          <button type="button" class="field-btn" id="shop-scan" aria-label="Barcode scannen"><svg><use href="#i-camera"/></svg></button>
+        </form>
+      </header>
+      <div id="shop-vorschlaege"></div>
+      <div id="shop-auswahl"></div>
+      <div id="shop-ergebnis"></div>
+    </section>
+
     <nav class="tabbar glass" aria-label="Bereiche">
       <span class="tab-thumb" aria-hidden="true"></span>
       <button data-tab="scan" aria-current="page"><svg><use href="#i-scan"/></svg><span>Scannen</span></button>
       <button data-tab="search"><svg><use href="#i-search"/></svg><span>Suchen</span></button>
       <button data-tab="lists"><svg><use href="#i-stack"/></svg><span>Listen</span></button>
       <button data-tab="stats"><svg><use href="#i-chart"/></svg><span>Übersicht</span></button>
+      <button data-tab="shop"><svg><use href="#i-bag"/></svg><span>Shop</span></button>
     </nav>
   </div>
 
