@@ -754,7 +754,10 @@
 
   /** Beschreibung so kürzen, dass sie ganz auf die Karte passt – an Satzenden, nicht mitten im Wort. */
   function kurzText(t) {
-    const max = window.innerHeight < 720 ? 120 : window.innerHeight < 820 ? 210 : 270;
+    // So viel Text, wie auf die Karte passt: Zeilen je nach Kartenhöhe, Zeichen je nach Kartenbreite
+    const w = deck.w || 340, h = deck.h || 480;
+    const zeilen = h < 360 ? 2 : h < 470 ? 3 : 4;
+    const max = Math.round(zeilen * ((w - 28) / 7.3) * 0.9);
     t = String(t || "").replace(/\s+/g, " ").trim();
     if (t.length <= max) return t;
     const saetze = t.match(/[^.!?]+[.!?]+["“”»]?\s*/g) || [t];
@@ -780,9 +783,24 @@
     </article>`;
   }
 
+  /** Kartengröße an den Bildschirm anpassen: Knöpfe immer über der Leiste, Karte nie in die Breite gezogen. */
+  function deckGroesse() {
+    const box = $("#deck"), bar = $(".tabbar"), kn = $(".deck-knoepfe");
+    if (!box || !bar || $("#entdecken").hidden || state.tab !== "search") return;
+    const oben = box.getBoundingClientRect().top + window.scrollY;
+    const knoepfe = (kn ? kn.offsetHeight : 58) + 14 + 12;
+    const frei = bar.getBoundingClientRect().top - oben - knoepfe;
+    const h = Math.max(320, Math.min(640, Math.floor(frei)));
+    const w = Math.min(box.parentElement.clientWidth - 32, Math.round(h * 0.72));
+    deck.h = h; deck.w = w;
+    box.style.height = h + "px";
+    box.style.width = w + "px";
+  }
+  window.addEventListener("resize", () => { const alt = deck.w; deckGroesse(); if (deck.w !== alt && deck.filme.length) deckZeichnen(); });
+
   function deckZeichnen() {
     const box = $("#deck");
-    $("#deck-zaehler").textContent = "";
+    deckGroesse();
     const knoepfe = [$("#deck-ja"), $("#deck-nein")];
     if (!deck.filme.length) {
       knoepfe.forEach((b) => (b.disabled = true));
@@ -802,6 +820,7 @@
     }
     knoepfe.forEach((b) => (b.disabled = false));
     box.innerHTML = deck.filme.slice(0, 2).reverse().map((f, i, a) => karteHtml(f, i === a.length - 1)).join("");
+    $$(".karte-bild img", box).forEach((i) => { if (i.complete && i.naturalWidth) i.classList.add("loaded"); }); // schon geladen: ohne Einblenden, nichts springt
     const oben = $(".karte.oben", box);
     streamingZeigen($(".stream-zeile", oben), { id: deck.filme[0].id });
     if (deck.filme[1]) streamingHolen({ id: deck.filme[1].id });

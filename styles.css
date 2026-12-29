@@ -429,11 +429,11 @@ button.tl-bar:hover .tl-n, button.tl-bar:focus-visible .tl-n, button.tl-bar:acti
 .knopf-eins { display: grid; }
 
 /* ---------------------------------------------------------- Entdecken */
-.deck { position: relative; height: min(64vh, 560px); margin: 0 16px; touch-action: pan-y; }
+.deck { position: relative; height: min(60vh, 560px); width: min(calc(100% - 32px), 420px); margin: 0 auto; touch-action: pan-y; }
 .karte { position: absolute; inset: 0; display: flex; flex-direction: column; overflow: hidden; border-radius: 22px;
   background: var(--bg-elev); box-shadow: 0 10px 30px rgba(0,0,0,.18), 0 0 0 .5px var(--sep, rgba(0,0,0,.1));
   transition: transform .3s cubic-bezier(.3,.7,.4,1); user-select: none; -webkit-user-select: none; --ja: 0; --nein: 0; }
-.karte:not(.oben) { transform: scale(.95) translateY(10px); filter: brightness(.96); }
+.karte:not(.oben) { transform: none; }
 .karte.oben { cursor: grab; touch-action: pan-y; }
 .karte-bild { position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden; display: grid; place-items: center; background: var(--fill); }
 .karte-blur { position: absolute; inset: -30px; background-size: cover; background-position: center; filter: blur(28px) saturate(1.4); opacity: .55; transform: scale(1.1); }
@@ -475,6 +475,8 @@ button.tl-bar:hover .tl-n, button.tl-bar:focus-visible .tl-n, button.tl-bar:acti
 .stream-zeile.klein { margin-top: 3px; font-size: 12px; }
 .stream-zeile .spin.klein { width: 12px; height: 12px; border: 1.6px solid var(--label-3, #999); border-right-color: transparent; border-radius: 50%; animation: spin .7s linear infinite; }
 #search-form.shop-field { margin-top: 8px; }
-@media (max-height: 740px) { .deck { height: 59vh; } #entdecken > .section-row { display: none; } #entdecken .deck { margin-top: 12px; } .karte-text { padding: 10px 14px 12px; } .karte-text h3 { font-size: 18px; } .deck-knoepfe { margin-top: 10px; } .rund { width: 52px; height: 52px; } }
+@media (max-height: 740px) { #entdecken > .section-row { margin-top: 6px !important; margin-bottom: 5px; } .karte-text { padding: 10px 14px 12px; } .karte-text h3 { font-size: 18px; } .deck-knoepfe { margin-top: 10px; } .rund { width: 52px; height: 52px; } }
 
 .detail-text { margin: 14px 4px 0; font-size: 15px; line-height: 1.45; color: var(--label-2); }
+
+#entdecken .mini-hinweis { font-size: 11.5px; color: var(--label-3); }
