@@ -483,8 +483,8 @@ button.tl-bar:hover .tl-n, button.tl-bar:focus-visible .tl-n, button.tl-bar:acti
 
 .karte .stream-zeile { min-height: 17px; }
 
-.deck-kopf { align-items: center !important; margin: 12px 16px 10px !important; }
-.deck-kopf .segmented { margin: 0; width: 200px; }
+.deck-kopf { justify-content: center !important; align-items: center !important; margin: 12px 16px 10px !important; }
+.deck-kopf .segmented { margin: 0 auto; width: 220px; }
 .deck-kopf .segmented button { min-height: 30px; font-size: 13.5px; }
 .karte-badge { position: absolute; z-index: 1; left: 10px; bottom: 10px; max-width: calc(100% - 20px); padding: 4px 10px; border-radius: 999px;
   font-size: 12px; font-weight: 600; color: #fff; background: rgba(0,0,0,.5); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);

@@ -840,7 +840,7 @@
         <h3>${esc(f.titel)}</h3>
         <div class="meta">${f.jahr ? `<span>${esc(f.jahr)}</span>` : ""}${f.wertung ? `<span class="tnum">★ ${esc(String(f.wertung).replace(".", ","))}</span>` : ""}${genres.map((g) => `<span class="chip">${esc(g)}</span>`).join("")}</div>
         ${f.disc === "ja" ? `<div class="disc-zeile an">${icon("disc")}<span>Auf DVD/Blu-ray erhältlich</span></div>` : f.disc === "folgt" ? `<div class="disc-zeile">${icon("disc")}<span>Kinofilm – Disc folgt</span></div>` : ""}
-        ${oben ? `<div class="stream-zeile"></div>` : ""}
+        ${oben ? `<div class="stream-zeile" title="Streaming-Daten: JustWatch"></div>` : ""}
         ${f.text ? `<p class="inhalt">${esc(kurzText(f.text))}</p>` : ""}
       </div>
     </article>`;
