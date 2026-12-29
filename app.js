@@ -9,7 +9,7 @@
   const $ = (s, r = document) => r.querySelector(s);
 
   /* Neue Version auf GitHub? Dann einmal frisch laden – am Handy hält der Zwischenspeicher sonst alte Dateien fest. */
-  (function versionPruefen() {
+  function versionPruefen() {
     if (location.protocol === "file:") return;
     const meta = document.querySelector('meta[name="app-version"]');
     const jetzt = meta ? meta.content : "";
@@ -19,7 +19,10 @@
       try { if (sessionStorage.getItem("fs_neu") === m[1]) return; sessionStorage.setItem("fs_neu", m[1]); } catch { /* egal */ }
       location.replace(location.pathname + "?v=" + encodeURIComponent(m[1]) + location.hash);
     }).catch(() => {});
-  })();
+  }
+  versionPruefen();
+  // Am Handy bleibt die App oft im Hintergrund offen – beim Zurückholen auch nach Updates schauen
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") versionPruefen(); });
   const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const icon = (id) => `<svg aria-hidden="true"><use href="#i-${id}"/></svg>`;
@@ -884,6 +887,7 @@
       return;
     }
     knoepfe.forEach((b) => (b.disabled = false));
+    box.classList.remove("dreht");
     box.innerHTML = deck.filme.slice(0, 2).reverse().map((f, i, a) => karteHtml(f, i === a.length - 1)).join("");
     $$(".karte-bild img", box).forEach((i) => { if (i.complete && i.naturalWidth) i.classList.add("loaded"); }); // schon geladen: ohne Einblenden, nichts springt
     const oben = $(".karte.oben", box);
@@ -904,7 +908,7 @@
       const mx = e.clientX - x0, my = e.clientY - y0;
       if (!richtung && (Math.abs(mx) > 8 || Math.abs(my) > 8)) {
         richtung = Math.abs(mx) > Math.abs(my) ? "x" : "y";
-        if (richtung === "x") { try { el.setPointerCapture(e.pointerId); } catch { /* egal */ } }
+        if (richtung === "x") { try { el.setPointerCapture(e.pointerId); } catch { /* egal */ } $("#deck").classList.remove("dreht"); }
       }
       if (richtung !== "x") return;
       e.preventDefault();
@@ -917,12 +921,12 @@
       if (!aktiv) return;
       aktiv = false;
       if (richtung === "x" && Math.abs(dx) > 100) { entscheiden(dx > 0); return; }
-      if (!richtung) {   // Antippen: Karte umdrehen – währenddessen den nächsten Film dahinter verstecken
+      if (!richtung) {   // Antippen: Karte umdrehen – solange sie gedreht ist (und während der Drehung) bleibt der nächste Film versteckt
         const box = $("#deck");
-        box.classList.add("dreht");
+        const gedreht = el.classList.toggle("gedreht");
         clearTimeout(box._dreht);
-        box._dreht = setTimeout(() => box.classList.remove("dreht"), 650);
-        el.classList.toggle("gedreht");
+        box.classList.add("dreht");
+        if (!gedreht) box._dreht = setTimeout(() => box.classList.remove("dreht"), 650);
       }
 
       el.style.transition = "";
