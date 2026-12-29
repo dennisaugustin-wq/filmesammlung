@@ -714,10 +714,12 @@
     el.innerHTML = `<span class="spin klein"></span><span>Streaming wird geprüft …</span>`;
     const r = await streamingHolen(frage);
     if (!el.isConnected) return;
-    if (!r || r.abo === undefined) { el.remove(); return; }
+    if (!r || r.abo === undefined) { if (el.closest(".karte")) { el.innerHTML = ""; textEinpassen(el.closest(".karte")); } else el.remove(); return; }
     const abo = !!(r.abo && r.abo.length) || !!(r.gratis && r.gratis.length);
     el.classList.toggle("an", abo);
     el.innerHTML = `${icon("play")}<span>${esc(streamingText(r))}</span>`;
+    const k = el.closest(".karte");
+    if (k) textEinpassen(k);
   }
 
   /* ------------------------------------------------------------ Entdecken: Wischen */
@@ -756,8 +758,8 @@
   function kurzText(t) {
     // So viel Text, wie auf die Karte passt: Zeilen je nach Kartenhöhe, Zeichen je nach Kartenbreite
     const w = deck.w || 340, h = deck.h || 480;
-    const zeilen = h < 360 ? 2 : h < 470 ? 3 : 4;
-    const max = Math.round(zeilen * ((w - 28) / 7.3) * 0.9);
+    const zeilen = h < 360 ? 2 : h < 470 ? 3 : h < 580 ? 4 : 5;
+    const max = Math.round(zeilen * ((w - 28) / 7.3) * 1.1);
     t = String(t || "").replace(/\s+/g, " ").trim();
     if (t.length <= max) return t;
     const saetze = t.match(/[^.!?]+[.!?]+["“”»]?\s*/g) || [t];
@@ -793,10 +795,29 @@
     const h = Math.max(320, Math.min(640, Math.floor(frei)));
     const w = Math.min(box.parentElement.clientWidth - 32, Math.round(h * 0.72));
     deck.h = h; deck.w = w;
+    // Bildbereich fest: Text, Titel oder Streaming-Zeile ändern die Covergröße nie
+    deck.bildH = h - Math.max(150, Math.min(210, Math.round(h * 0.38)));
+    box.style.setProperty("--bild-h", deck.bildH + "px");
     box.style.height = h + "px";
     box.style.width = w + "px";
   }
   window.addEventListener("resize", () => { const alt = deck.w; deckGroesse(); if (deck.w !== alt && deck.filme.length) deckZeichnen(); });
+
+  /** Beschreibung auf die freien Zeilen begrenzen – am Ende „…“, falls ein Satz nicht mehr ganz passt. */
+  function textEinpassen(k) {
+    const inh = $(".inhalt", k);
+    if (!inh || !k.isConnected) return;
+    inh.style.display = ""; inh.style.webkitLineClamp = "";
+    const unten = k.getBoundingClientRect().bottom - parseFloat(getComputedStyle($(".karte-text", k)).paddingBottom);
+    const lh = parseFloat(getComputedStyle(inh).lineHeight) || 19;
+    let zeilen = Math.floor((unten - inh.getBoundingClientRect().top) / lh);
+    while (zeilen >= 1) {
+      inh.style.webkitLineClamp = String(zeilen);
+      if (inh.getBoundingClientRect().bottom <= unten + 0.5) return;
+      zeilen--;
+    }
+    inh.style.display = "none";
+  }
 
   function deckZeichnen() {
     const box = $("#deck");
@@ -821,6 +842,7 @@
     knoepfe.forEach((b) => (b.disabled = false));
     box.innerHTML = deck.filme.slice(0, 2).reverse().map((f, i, a) => karteHtml(f, i === a.length - 1)).join("");
     $$(".karte-bild img", box).forEach((i) => { if (i.complete && i.naturalWidth) i.classList.add("loaded"); }); // schon geladen: ohne Einblenden, nichts springt
+    $$(".karte", box).forEach(textEinpassen);
     const oben = $(".karte.oben", box);
     streamingZeigen($(".stream-zeile", oben), { id: deck.filme[0].id });
     if (deck.filme[1]) streamingHolen({ id: deck.filme[1].id });
