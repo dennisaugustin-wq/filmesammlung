@@ -727,12 +727,10 @@
     el.innerHTML = `<span class="spin klein"></span><span>Streaming wird geprüft …</span>`;
     const r = await streamingHolen(frage);
     if (!el.isConnected) return;
-    if (!r || r.abo === undefined) { if (el.closest(".karte")) { el.innerHTML = ""; textEinpassen(el.closest(".karte")); } else el.remove(); return; }
+    if (!r || r.abo === undefined) { if (el.closest(".karte")) el.innerHTML = ""; else el.remove(); return; }
     const abo = !!(r.abo && r.abo.length) || !!(r.gratis && r.gratis.length);
     el.classList.toggle("an", abo);
     el.innerHTML = `${icon("play")}<span>${esc(streamingText(r))}</span>`;
-    const k = el.closest(".karte");
-    if (k) textEinpassen(k);
   }
 
   /* ------------------------------------------------------------ Entdecken: Wischen */
@@ -807,23 +805,6 @@
   $$("#deck-modus button").forEach((b) => b.addEventListener("click", () => deckWechseln(b.dataset.f)));
   syncSeg($("#deck-modus"), deck.modus);
 
-  /** Beschreibung so kürzen, dass sie ganz auf die Karte passt – an Satzenden, nicht mitten im Wort. */
-  function kurzText(t) {
-    // So viel Text, wie auf die Karte passt: Zeilen je nach Kartenhöhe, Zeichen je nach Kartenbreite
-    const w = groesse.w, h = groesse.h;
-    const zeilen = h < 360 ? 2 : h < 470 ? 3 : h < 580 ? 4 : 5;
-    const max = Math.round(zeilen * ((w - 28) / 7.3) * 1.1);
-    t = String(t || "").replace(/\s+/g, " ").trim();
-    if (t.length <= max) return t;
-    const saetze = t.match(/[^.!?]+[.!?]+["“”»]?\s*/g) || [t];
-    let out = "";
-    for (const satz of saetze) { if ((out + satz).trim().length > max) break; out += satz; }
-    out = out.trim();
-    if (out.length >= max * 0.35) return out;
-    const cut = t.slice(0, max);
-    return cut.slice(0, cut.lastIndexOf(" ")).replace(/[,;:–-]$/, "") + " …";
-  }
-
   function badgeHtml(f) {
     if (f.art === "klassiker") return `<span class="karte-badge">Klassiker</span>`;
     if (f.art === "tipp") return `<span class="karte-badge">Geheimtipp</span>`;
@@ -832,17 +813,34 @@
   }
 
   function karteHtml(f, oben) {
-    const genres = (f.genres || []).map((id) => GENRE_NAMEN[id]).filter(Boolean).slice(0, groesse.w < 300 ? 2 : 3);
+    const alleGenres = (f.genres || []).map((id) => GENRE_NAMEN[id]).filter(Boolean);
+    const genres = alleGenres.slice(0, groesse.w < 300 ? 2 : 3);
+    const wertung = f.wertung ? `<span class="tnum">★ ${esc(String(f.wertung).replace(".", ","))}</span>` : "";
+    const disc = f.disc === "ja" ? `<div class="disc-zeile an">${icon("disc")}<span>Auf DVD/Blu-ray erhältlich</span></div>` : f.disc === "folgt" ? `<div class="disc-zeile">${icon("disc")}<span>Kinofilm – Disc folgt</span></div>` : "";
     return `<article class="karte${oben ? " oben" : ""}" data-id="${f.id}" aria-label="${esc(f.titel)}">
-      <div class="karte-bild">${f.poster ? `<div class="karte-blur" style="background-image:url('${esc(f.poster)}')"></div><img src="${esc(f.poster)}" alt="" draggable="false" onload="this.classList.add('loaded')">` : `<div class="ph">${esc(f.titel)}</div>`}
-        <span class="stempel ja">Wunschliste</span><span class="stempel nein">Weg</span>${badgeHtml(f)}</div>
-      <div class="karte-text">
-        <h3>${esc(f.titel)}</h3>
-        <div class="meta">${f.jahr ? `<span>${esc(f.jahr)}</span>` : ""}${f.wertung ? `<span class="tnum">★ ${esc(String(f.wertung).replace(".", ","))}</span>` : ""}${genres.map((g) => `<span class="chip">${esc(g)}</span>`).join("")}</div>
-        ${f.disc === "ja" ? `<div class="disc-zeile an">${icon("disc")}<span>Auf DVD/Blu-ray erhältlich</span></div>` : f.disc === "folgt" ? `<div class="disc-zeile">${icon("disc")}<span>Kinofilm – Disc folgt</span></div>` : ""}
-        ${oben ? `<div class="stream-zeile" title="Streaming-Daten: JustWatch"></div>` : ""}
-        ${f.text ? `<p class="inhalt">${esc(kurzText(f.text))}</p>` : ""}
+      <div class="karte-innen">
+        <div class="seite vorne">
+          <div class="karte-bild">${f.poster ? `<div class="karte-blur" style="background-image:url('${esc(f.poster)}')"></div><img src="${esc(f.poster)}" alt="" draggable="false" onload="this.classList.add('loaded')">` : `<div class="ph">${esc(f.titel)}</div>`}
+            ${badgeHtml(f)}${f.text ? `<span class="dreh-hinweis" aria-hidden="true">i</span>` : ""}</div>
+          <div class="karte-text">
+            <h3>${esc(f.titel)}</h3>
+            <div class="meta">${f.jahr ? `<span>${esc(f.jahr)}</span>` : ""}${wertung}${genres.map((g) => `<span class="chip">${esc(g)}</span>`).join("")}</div>
+            ${disc}
+            ${oben ? `<div class="stream-zeile" title="Streaming-Daten: JustWatch"></div>` : ""}
+          </div>
+        </div>
+        <div class="seite hinten">
+          ${f.poster ? `<div class="hinten-bg" style="background-image:url('${esc(f.poster)}')"></div>` : ""}
+          <div class="hinten-inhalt">
+            <h3>${esc(f.titel)}</h3>
+            <div class="meta">${f.jahr ? `<span>${esc(f.jahr)}</span>` : ""}${wertung}</div>
+            ${alleGenres.length ? `<div class="hinten-genres">${alleGenres.map((g) => `<span class="chip">${esc(g)}</span>`).join("")}</div>` : ""}
+            <p class="hinten-text">${f.text ? esc(f.text) : "Zu diesem Film gibt es noch keine deutsche Beschreibung."}</p>
+          </div>
+          <div class="hinten-fuss">Antippen zum Umdrehen</div>
+        </div>
       </div>
+      <span class="stempel ja">Wunschliste</span><span class="stempel nein">Weg</span>
     </article>`;
   }
 
@@ -857,28 +855,12 @@
     const w = Math.min(box.parentElement.clientWidth - 32, Math.round(h * 0.72));
     groesse.h = h; groesse.w = w;
     // Bildbereich fest: Text, Titel oder Streaming-Zeile ändern die Covergröße nie
-    groesse.bildH = h - Math.max(150, Math.min(210, Math.round(h * 0.38)));
+    groesse.bildH = h - (h < 420 ? 118 : 132);   // fester Textbereich vorne: Titel, Infos, Disc, Streaming
     box.style.setProperty("--bild-h", groesse.bildH + "px");
     box.style.height = h + "px";
     box.style.width = w + "px";
   }
   window.addEventListener("resize", () => { const alt = groesse.w; deckGroesse(); if (groesse.w !== alt && deck.filme.length) deckZeichnen(); });
-
-  /** Beschreibung auf die freien Zeilen begrenzen – am Ende „…“, falls ein Satz nicht mehr ganz passt. */
-  function textEinpassen(k) {
-    const inh = $(".inhalt", k);
-    if (!inh || !k.isConnected) return;
-    inh.style.display = ""; inh.style.webkitLineClamp = "";
-    const unten = k.getBoundingClientRect().bottom - parseFloat(getComputedStyle($(".karte-text", k)).paddingBottom);
-    const lh = parseFloat(getComputedStyle(inh).lineHeight) || 19;
-    let zeilen = Math.floor((unten - inh.getBoundingClientRect().top) / lh);
-    while (zeilen >= 1) {
-      inh.style.webkitLineClamp = String(zeilen);
-      if (inh.getBoundingClientRect().bottom <= unten + 0.5) return;
-      zeilen--;
-    }
-    inh.style.display = "none";
-  }
 
   function deckZeichnen() {
     const box = $("#deck");
@@ -905,7 +887,6 @@
     knoepfe.forEach((b) => (b.disabled = false));
     box.innerHTML = deck.filme.slice(0, 2).reverse().map((f, i, a) => karteHtml(f, i === a.length - 1)).join("");
     $$(".karte-bild img", box).forEach((i) => { if (i.complete && i.naturalWidth) i.classList.add("loaded"); }); // schon geladen: ohne Einblenden, nichts springt
-    $$(".karte", box).forEach(textEinpassen);
     const oben = $(".karte.oben", box);
     streamingZeigen($(".stream-zeile", oben), { id: deck.filme[0].id });
     if (deck.filme[1]) streamingHolen({ id: deck.filme[1].id });
@@ -937,6 +918,7 @@
       if (!aktiv) return;
       aktiv = false;
       if (richtung === "x" && Math.abs(dx) > 100) { entscheiden(dx > 0); return; }
+      if (!richtung) el.classList.toggle("gedreht");   // Antippen: Karte umdrehen
 
       el.style.transition = "";
       el.style.transform = "";
@@ -1007,6 +989,63 @@
     }
     drawList();
   }
+
+  /* ------------------------------------------------------------ Export als Excel */
+
+  let xlsxLaden = null;
+  function xlsxBibliothek() {
+    if (window.XLSX) return Promise.resolve(window.XLSX);
+    if (!xlsxLaden) xlsxLaden = new Promise((ok, fehler) => {
+      const sc = document.createElement("script");
+      sc.src = "https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js";
+      sc.onload = () => (window.XLSX ? ok(window.XLSX) : fehler(new Error("Excel-Baustein fehlt")));
+      sc.onerror = () => { xlsxLaden = null; fehler(new Error("Excel-Baustein konnte nicht geladen werden. Prüf dein Netz.")); };
+      document.head.append(sc);
+    });
+    return xlsxLaden;
+  }
+
+  async function exportieren() {
+    const liste = state.liste;
+    const btn = $("#export-btn");
+    btn.style.opacity = ".45"; btn.disabled = true;
+    try {
+      if (!state.daten[liste]) await loadLists(true);
+      const XLSX = await xlsxBibliothek();
+      const zeilen = (state.daten[liste] || []).slice()
+        .sort((a, b) => String(a.titel).localeCompare(String(b.titel), "de", { sensitivity: "base" }))
+        .map((x) => ({
+          Titel: x.titel || "",
+          Jahr: x.jahr ? Number(x.jahr) || x.jahr : "",
+          Format: x.format || "",
+          Genres: (state.genres[pkey(x.titel, x.jahr)] || []).map((id) => GENRE_NAMEN[id]).filter(Boolean).join(", "),
+          EAN: x.ean || "",
+          "Weitere EANs": Array.isArray(x.weitereEans) ? x.weitereEans.join(", ") : String(x.weitereEans || ""),
+          "Hinzugefügt am": x.hinzugefuegtAm || "",
+          Notiz: x.notiz || "",
+        }));
+      const ws = XLSX.utils.json_to_sheet(zeilen, { header: ["Titel", "Jahr", "Format", "Genres", "EAN", "Weitere EANs", "Hinzugefügt am", "Notiz"] });
+      ws["!cols"] = [{ wch: 42 }, { wch: 6 }, { wch: 10 }, { wch: 28 }, { wch: 15 }, { wch: 24 }, { wch: 14 }, { wch: 30 }];
+      ws["!autofilter"] = { ref: ws["!ref"] };
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, liste);
+      const heute = new Date().toISOString().slice(0, 10);
+      const name = `Filmsammlung-${liste}-${heute}.xlsx`;
+      const daten = XLSX.write(wb, { bookType: "xlsx", type: "array" });
+      const datei = new File([daten], name, { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+      // Am iPhone: Teilen-Menü (In Dateien sichern, AirDrop, Mail …); am Rechner: normaler Download
+      if (navigator.canShare && navigator.canShare({ files: [datei] }) && /iphone|ipad|android/i.test(navigator.userAgent)) {
+        try { await navigator.share({ files: [datei], title: name }); return; } catch (e) { if (e && e.name === "AbortError") return; }
+      }
+      const url = URL.createObjectURL(datei);
+      const a = document.createElement("a");
+      a.href = url; a.download = name; document.body.append(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      toast(`${liste} exportiert (${zeilen.length} Einträge)`);
+    } catch (e) { toast(e.message, "err"); }
+    finally { btn.style.opacity = ""; btn.disabled = false; }
+  }
+  $("#export-btn").addEventListener("click", exportieren);
 
   function skeleton() {
     return `<div class="grid">${Array.from({ length: 9 }, () => `<div><div class="poster skeleton" style="width:100%"></div><div class="skeleton" style="height:12px;border-radius:6px;margin-top:8px;width:80%"></div></div>`).join("")}</div>`;

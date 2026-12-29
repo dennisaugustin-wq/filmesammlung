@@ -430,8 +430,8 @@ button.tl-bar:hover .tl-n, button.tl-bar:focus-visible .tl-n, button.tl-bar:acti
 
 /* ---------------------------------------------------------- Entdecken */
 .deck { position: relative; height: min(60vh, 560px); width: min(calc(100% - 32px), 420px); margin: 0 auto; touch-action: pan-y; }
-.karte { position: absolute; inset: 0; display: flex; flex-direction: column; overflow: hidden; border-radius: 22px;
-  background: var(--bg-elev); box-shadow: 0 10px 30px rgba(0,0,0,.18), 0 0 0 .5px var(--sep, rgba(0,0,0,.1));
+.karte { position: absolute; inset: 0; border-radius: 22px; perspective: 1400px;
+  box-shadow: 0 10px 30px rgba(0,0,0,.18);
   transition: transform .3s cubic-bezier(.3,.7,.4,1); user-select: none; -webkit-user-select: none; --ja: 0; --nein: 0; }
 .karte:not(.oben) { transform: none; }
 .karte.oben { cursor: grab; touch-action: pan-y; }
@@ -448,7 +448,7 @@ button.tl-bar:hover .tl-n, button.tl-bar:focus-visible .tl-n, button.tl-bar:acti
 .karte-text { flex: 1 1 auto; min-height: 0; overflow: hidden; padding: 12px 16px 14px; }
 .karte-text h3 { margin: 0; font-size: 19px; line-height: 1.2; letter-spacing: -.01em; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .karte-text .meta { display: flex; flex-wrap: nowrap; overflow: hidden; white-space: nowrap; align-items: center; gap: 6px 8px; margin-top: 5px; font-size: 13px; color: var(--label-2); }
-.karte-text .inhalt { margin: 7px 0 0; font-size: 13.5px; line-height: 1.4; color: var(--label-2); display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden;
+.karte-text .inhalt-alt { margin: 7px 0 0; font-size: 13.5px; line-height: 1.4; color: var(--label-2); display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden;
 }
 .deck-leer { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
   text-align: center; padding: 24px; border-radius: 22px; background: var(--fill); color: var(--label-2); }
@@ -497,3 +497,27 @@ button.tl-bar:hover .tl-n, button.tl-bar:focus-visible .tl-n, button.tl-bar:acti
 .disc-zeile svg { width: 14px; height: 14px; flex: none; stroke-width: 2; }
 .disc-zeile.an { color: var(--tint); font-weight: 600; }
 .karte .stream-zeile { margin-top: 4px; }
+
+/* Wendekarte: vorne Cover, hinten ganze Beschreibung */
+.karte-innen { position: absolute; inset: 0; transform-style: preserve-3d; -webkit-transform-style: preserve-3d;
+  transition: transform .6s cubic-bezier(.3,.75,.25,1); }
+.karte.gedreht .karte-innen { transform: rotateY(180deg); }
+.seite { position: absolute; inset: 0; display: flex; flex-direction: column; overflow: hidden; border-radius: 22px;
+  background: var(--bg-elev); box-shadow: 0 0 0 .5px var(--sep, rgba(0,0,0,.1));
+  backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.seite.hinten { transform: rotateY(180deg); background: #111; color: #fff; }
+.hinten-bg { position: absolute; inset: -40px; background-size: cover; background-position: center; filter: blur(34px) saturate(1.3) brightness(.45); transform: scale(1.1); }
+.hinten-inhalt { position: relative; flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 22px 20px 8px; overscroll-behavior: contain; }
+.hinten-inhalt h3 { margin: 0; font-size: 22px; line-height: 1.2; letter-spacing: -.015em; }
+.hinten-inhalt .meta { display: flex; gap: 10px; margin-top: 6px; font-size: 14px; color: rgba(255,255,255,.75); }
+.hinten-genres { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.hinten-genres .chip { background: rgba(255,255,255,.16); color: #fff; }
+.hinten-text { margin: 14px 0 0; font-size: 15.5px; line-height: 1.5; color: rgba(255,255,255,.92); }
+.hinten-fuss { position: relative; flex: none; padding: 10px 0 14px; text-align: center; font-size: 12px; color: rgba(255,255,255,.55); }
+.dreh-hinweis { position: absolute; z-index: 1; top: 10px; right: 10px; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center;
+  font: italic 700 14px/1 Georgia, "Times New Roman", serif; color: #fff; background: rgba(0,0,0,.45); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+.stempel { z-index: 5; }
+@media (prefers-reduced-motion: reduce) { .karte-innen { transition-duration: .01s; } }
+/* Wegfliegende Karte darf die Seite nicht verbreitern (sonst misst das Handy die nächste Karte falsch) */
+#entdecken { overflow-x: clip; }
+@supports not (overflow-x: clip) { #entdecken { overflow-x: hidden; } }
