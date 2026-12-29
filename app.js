@@ -7,6 +7,19 @@
   const TABS = ["scan", "search", "lists", "stats", "shop"];
 
   const $ = (s, r = document) => r.querySelector(s);
+
+  /* Neue Version auf GitHub? Dann einmal frisch laden – am Handy hält der Zwischenspeicher sonst alte Dateien fest. */
+  (function versionPruefen() {
+    if (location.protocol === "file:") return;
+    const meta = document.querySelector('meta[name="app-version"]');
+    const jetzt = meta ? meta.content : "";
+    fetch("./?nocache=" + Date.now(), { cache: "no-store" }).then((r) => r.text()).then((html) => {
+      const m = html.match(/name="app-version" content="([^"]+)"/);
+      if (!m || m[1] === jetzt) return;
+      try { if (sessionStorage.getItem("fs_neu") === m[1]) return; sessionStorage.setItem("fs_neu", m[1]); } catch { /* egal */ }
+      location.replace(location.pathname + "?v=" + encodeURIComponent(m[1]) + location.hash);
+    }).catch(() => {});
+  })();
   const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const icon = (id) => `<svg aria-hidden="true"><use href="#i-${id}"/></svg>`;
