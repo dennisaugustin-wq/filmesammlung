@@ -307,6 +307,7 @@
     if (tab === "scan") startScanner(); else stopScanner();
     if (tab === "lists") renderLists(true);
     if (tab === "stats") renderStats(true);
+    if (tab === "search" && !deck.geladen && !$("#entdecken").hidden) deckLaden();
   }
   $$(".tabbar button").forEach((b) => b.addEventListener("click", () => switchTab(b.dataset.tab)));
 
@@ -658,30 +659,206 @@
     if (i >= 0) th.style.transform = `translateX(${i * 100}%)`;
   }
 
-  /* ------------------------------------------------------------ Suchen */
+  /* ------------------------------------------------------------ Entdecken: Suche */
 
-  const sForm = $("#search-form"), sBtn = $("#search-btn");
-  function syncSearchBtn() { sBtn.disabled = !($("#s-titel").value.trim() || $("#s-ean").value.length >= 8); }
-  $("#s-titel").addEventListener("input", syncSearchBtn);
-  $("#s-jahr").addEventListener("input", (e) => (e.target.value = e.target.value.replace(/\D/g, "").slice(0, 4)));
-  $("#s-ean").addEventListener("input", (e) => { e.target.value = e.target.value.replace(/\D/g, "").slice(0, 14); syncSearchBtn(); });
+  const sForm = $("#search-form"), sIn = $("#s-titel");
+  function sucheLeeren() {
+    $("#search-results").innerHTML = "";
+    $("#entdecken").hidden = false;
+    if (!deck.geladen) deckLaden();
+  }
+  sIn.addEventListener("input", () => { if (!sIn.value.trim()) sucheLeeren(); });
   sForm.addEventListener("submit", async (e) => {
     e.preventDefault();
-    if (sBtn.disabled) return;
-    const ean = $("#s-ean").value;
+    const q = sIn.value.trim();
+    if (!q) { sucheLeeren(); return; }
+    sIn.blur();
     const out = $("#search-results");
-    if (ean.length >= 8) { lookupEan(ean); return; }
+    const ean = q.replace(/\s/g, "");
+    if (/^\d{8,14}$/.test(ean)) { lookupEan(ean); return; }
+    $("#entdecken").hidden = true;
+    // „Heat 1995“ → Titel + Jahr
+    const m = q.match(/^(.*\S)\s+((?:19|20)\d{2})$/);
     out.innerHTML = spinner("Suche läuft …");
-    sBtn.disabled = true;
     try {
-      const r = await api("searchTitle", { titel: $("#s-titel").value.trim(), jahr: $("#s-jahr").value || undefined });
+      const r = await api("searchTitle", { titel: m ? m[1] : q, jahr: m ? m[2] : undefined });
       out.innerHTML = `<p class="section-title">Treffer</p>`;
       const list = candidateList(r.kandidaten || [], (k) => checkTitle(k, ""));
       list.style.margin = "0 16px";
       out.append(list);
       wantPosters((r.kandidaten || []).filter((k) => !k.poster));
     } catch (err) { out.innerHTML = ""; toast(err.message, "err"); }
-    finally { syncSearchBtn(); }
+  });
+
+  /* ------------------------------------------------------------ Streaming */
+
+  const streamCache = new Map();
+  /** Holt, wo ein Film in Deutschland läuft. frage: { id } oder { titel, jahr } */
+  function streamingHolen(frage) {
+    const k = frage.id ? "id" + frage.id : pkey(frage.titel, frage.jahr);
+    if (!streamCache.has(k)) {
+      streamCache.set(k, api("streaming", frage).catch(() => { streamCache.delete(k); return null; }));
+    }
+    return streamCache.get(k);
+  }
+  function streamingText(r) {
+    if (!r || r.abo === undefined) return "";
+    if (r.abo && r.abo.length) return "Im Abo bei " + r.abo.join(", ");
+    if (r.gratis && r.gratis.length) return "Gratis bei " + r.gratis.join(", ");
+    if (r.leihen) return "Nur zum Leihen oder Kaufen";
+    return "Läuft gerade nirgends im Stream";
+  }
+  /** Füllt ein Element mit der Streaming-Zeile; bleibt leer, wenn das Skript das noch nicht kann. */
+  async function streamingZeigen(el, frage) {
+    if (!el || state.streamingSupported === false) { if (el) el.remove(); return; }
+    el.innerHTML = `<span class="spin klein"></span><span>Streaming wird geprüft …</span>`;
+    const r = await streamingHolen(frage);
+    if (!el.isConnected) return;
+    if (!r || r.abo === undefined) { el.remove(); return; }
+    const abo = !!(r.abo && r.abo.length) || !!(r.gratis && r.gratis.length);
+    el.classList.toggle("an", abo);
+    el.innerHTML = `${icon("play")}<span>${esc(streamingText(r))}</span>`;
+  }
+
+  /* ------------------------------------------------------------ Entdecken: Wischen */
+
+  const deck = { filme: [], seite: 0, seiten: 1, geladen: false, laedt: false, weg: new Set() };
+  try { JSON.parse(store.get("fs_weg") || "[]").forEach((id) => deck.weg.add(id)); } catch { /* egal */ }
+  function wegMerken(id) {
+    deck.weg.add(id);
+    store.set("fs_weg", JSON.stringify(Array.from(deck.weg).slice(-1500)));
+  }
+
+  async function deckLaden() {
+    if (deck.laedt) return;
+    deck.geladen = true;
+    if (!deck.filme.length) deckZeichnen();
+    deck.laedt = true;
+    try {
+      let runden = 0;
+      while (deck.filme.length < 6 && deck.seite < deck.seiten && runden < 4) {
+        runden++;
+        const r = await api("entdecken", { seite: deck.seite + 1 });
+        if (r.filme === undefined) { state.entdeckenSupported = false; break; }
+        deck.seite++;
+        deck.seiten = r.seiten || deck.seite;
+        const schon = new Set(deck.filme.map((f) => f.id));
+        (r.filme || []).forEach((f) => { if (!deck.weg.has(f.id) && !schon.has(f.id)) deck.filme.push(f); });
+      }
+    } catch (e) {
+      if (/unbekannte aktion/i.test(e.message)) state.entdeckenSupported = false; else deck.fehler = e.message;
+    }
+    finally { deck.laedt = false; }
+    deckZeichnen();
+  }
+
+  function karteHtml(f, oben) {
+    const genres = (f.genres || []).map((id) => GENRE_NAMEN[id]).filter(Boolean).slice(0, 3);
+    return `<article class="karte${oben ? " oben" : ""}" data-id="${f.id}" aria-label="${esc(f.titel)}">
+      <div class="karte-bild">${f.poster ? `<img src="${esc(f.poster)}" alt="" draggable="false" onload="this.classList.add('loaded')">` : `<div class="ph">${esc(f.titel)}</div>`}
+        <span class="stempel ja">Wunschliste</span><span class="stempel nein">Weg</span></div>
+      <div class="karte-text">
+        <h3>${esc(f.titel)}</h3>
+        <div class="meta">${f.jahr ? `<span>${esc(f.jahr)}</span>` : ""}${f.wertung ? `<span class="tnum">★ ${esc(String(f.wertung).replace(".", ","))}</span>` : ""}${genres.map((g) => `<span class="chip">${esc(g)}</span>`).join("")}</div>
+        ${oben ? `<div class="stream-zeile"></div>` : ""}
+        ${f.text ? `<p class="inhalt">${esc(f.text)}</p>` : ""}
+      </div>
+    </article>`;
+  }
+
+  function deckZeichnen() {
+    const box = $("#deck");
+    $("#deck-zaehler").textContent = "";
+    const knoepfe = [$("#deck-ja"), $("#deck-nein")];
+    if (!deck.filme.length) {
+      knoepfe.forEach((b) => (b.disabled = true));
+      if (deck.laedt || !deck.geladen) { box.innerHTML = `<div class="deck-leer">${spinner("Neuerscheinungen werden geladen …")}</div>`; return; }
+      if (state.entdeckenSupported === false) {
+        box.innerHTML = `<div class="deck-leer"><p>Dafür braucht das Skript Version 4.4.</p><p class="sub">Code.gs einfügen und als neue Version bereitstellen.</p></div>`;
+        return;
+      }
+      box.innerHTML = `<div class="deck-leer"><p>${deck.fehler ? esc(deck.fehler) : "Alle Neuerscheinungen durchgesehen."}</p>
+        <button class="btn btn-secondary" id="deck-neu">Übersprungene wieder zeigen</button></div>`;
+      $("#deck-neu").addEventListener("click", () => {
+        deck.weg.clear(); store.set("fs_weg", null);
+        Object.assign(deck, { filme: [], seite: 0, seiten: 1, fehler: "" });
+        deckLaden();
+      });
+      return;
+    }
+    knoepfe.forEach((b) => (b.disabled = false));
+    box.innerHTML = deck.filme.slice(0, 2).reverse().map((f, i, a) => karteHtml(f, i === a.length - 1)).join("");
+    const oben = $(".karte.oben", box);
+    streamingZeigen($(".stream-zeile", oben), { id: deck.filme[0].id });
+    if (deck.filme[1]) streamingHolen({ id: deck.filme[1].id });
+    wischenAn(oben);
+  }
+
+  function wischenAn(el) {
+    let x0 = 0, y0 = 0, dx = 0, aktiv = false, richtung = null;
+    el.addEventListener("pointerdown", (e) => {
+      if (e.button !== undefined && e.button !== 0) return;
+      aktiv = true; richtung = null; x0 = e.clientX; y0 = e.clientY; dx = 0;
+      el.style.transition = "none";
+    });
+    el.addEventListener("pointermove", (e) => {
+      if (!aktiv) return;
+      const mx = e.clientX - x0, my = e.clientY - y0;
+      if (!richtung && (Math.abs(mx) > 8 || Math.abs(my) > 8)) {
+        richtung = Math.abs(mx) > Math.abs(my) ? "x" : "y";
+        if (richtung === "x") { try { el.setPointerCapture(e.pointerId); } catch { /* egal */ } }
+      }
+      if (richtung !== "x") return;
+      e.preventDefault();
+      dx = mx;
+      el.style.transform = `translateX(${dx}px) rotate(${dx / 22}deg)`;
+      el.style.setProperty("--ja", Math.max(0, Math.min(1, dx / 110)));
+      el.style.setProperty("--nein", Math.max(0, Math.min(1, -dx / 110)));
+    });
+    const ende = () => {
+      if (!aktiv) return;
+      aktiv = false;
+      if (richtung === "x" && Math.abs(dx) > 100) { entscheiden(dx > 0); return; }
+      if (richtung !== "x" && Math.abs(dx) < 4) $(".inhalt", el)?.classList.toggle("offen");
+      el.style.transition = "";
+      el.style.transform = "";
+      el.style.setProperty("--ja", 0); el.style.setProperty("--nein", 0);
+    };
+    el.addEventListener("pointerup", ende);
+    el.addEventListener("pointercancel", ende);
+  }
+
+  let entscheidet = false;
+  async function entscheiden(ja) {
+    const f = deck.filme[0];
+    const el = $("#deck .karte.oben");
+    if (!f || !el || entscheidet) return;
+    entscheidet = true;
+    el.style.transition = "transform .32s cubic-bezier(.3,.7,.4,1), opacity .32s";
+    el.style.setProperty(ja ? "--ja" : "--nein", 1);
+    el.style.transform = `translateX(${ja ? 140 : -140}%) rotate(${ja ? 18 : -18}deg)`;
+    el.style.opacity = "0";
+    wegMerken(f.id);
+    setTimeout(() => {
+      deck.filme.shift();
+      entscheidet = false;
+      deckZeichnen();
+      if (deck.filme.length < 4) deckLaden();
+    }, 260);
+    if (!ja) return;
+    try {
+      const r = await api("add", { liste: "Wunschliste", titel: f.titel, jahr: f.jahr || undefined });
+      toast(r.meldung || `„${f.titel}“ steht jetzt auf der Wunschliste`);
+      if (f.poster) { state.posters[pkey(f.titel, f.jahr)] = f.poster; savePosterCache(); }
+      state.daten.Wunschliste = null;
+    } catch (e) { toast(e.message, "err"); }
+  }
+  $("#deck-ja").addEventListener("click", () => entscheiden(true));
+  $("#deck-nein").addEventListener("click", () => entscheiden(false));
+  document.addEventListener("keydown", (e) => {
+    if (state.tab !== "search" || openSheet || document.activeElement === sIn || $("#entdecken").hidden) return;
+    if (e.key === "ArrowRight") entscheiden(true);
+    if (e.key === "ArrowLeft") entscheiden(false);
   });
 
   /* ------------------------------------------------------------ Listen */
@@ -764,7 +941,8 @@
         ${(x.eans || [x.ean].filter(Boolean)).map((e, i, a) => `<div class="row"><span class="grow">${a.length > 1 ? `EAN ${i + 1}` : "EAN"}</span><span class="value tnum">${esc(e)}</span></div>`).join("")}
         ${x.hinzugefuegtAm ? `<div class="row"><span class="grow">Hinzugefügt</span><span class="value">${esc(x.hinzugefuegtAm)}</span></div>` : ""}
         ${x.notiz ? `<div class="row"><span class="grow">Notiz</span><span class="value">${esc(x.notiz)}</span></div>` : ""}
-      </div>`;
+      </div>
+      <div class="stream-zeile im-sheet"></div>`;
     const foot = document.createElement("div");
     foot.className = wish ? "knopf-paar" : "knopf-eins";
     if (wish) {
@@ -788,6 +966,7 @@
     p.addEventListener("click", () => { s.close(); preiseChecken(x); });
     foot.append(p);
     const s = sheet({ title: wish ? "Wunschliste" : "Sammlung", body, foot });
+    streamingZeigen($("#sheet-root .stream-zeile"), { titel: x.titel, jahr: x.jahr || undefined });
   }
 
   /** Aus Wunschliste/Sammlung direkt in den Shop: Film und Format übernehmen und sofort suchen. */
@@ -948,7 +1127,8 @@
         ${posterHtml(f.titel, f.jahr, "sm", f.poster)}
         <div class="grow" style="min-width:0"><div class="kt">${esc(f.titel)}</div>
           <div class="km">${f.jahr ? `<span>${esc(f.jahr)}</span>` : ""}${format ? `<span class="chip">${esc(format)}</span>` : ""}${shop.ean ? `<span class="tnum">${esc(shop.ean)}</span>` : ""}</div>
-          ${status ? `<div class="kstatus s-${status.k}"><span class="dot"></span>${esc(status.text)}</div>` : ""}</div>
+          ${status ? `<div class="kstatus s-${status.k}"><span class="dot"></span>${esc(status.text)}</div>` : ""}
+          ${film ? `<div class="stream-zeile klein"></div>` : ""}</div>
       </div>
       ${shop.ean ? "" : `<div class="segmented kopf-fmt" data-n="4" role="radiogroup" id="kopf-fmt" aria-label="Format">
         ${FORMAT_WAHL.map((x) => `<button type="button" role="radio" data-f="${esc(x)}">${esc(x)}</button>`).join("")}
@@ -966,6 +1146,7 @@
     }
     beobachtePoster(box);
     if (film && !film.poster) wantPosters([film]);
+    if (film && film.titel) streamingZeigen($(".stream-zeile", box), { titel: film.titel, jahr: film.jahr || undefined });
   }
 
   function shopZeigen(r, film) {

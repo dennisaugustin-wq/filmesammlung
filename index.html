@@ -38,6 +38,8 @@
       <symbol id="i-bag" viewBox="0 0 24 24"><path d="M5 8h14l-1.2 11.2a2 2 0 0 1-2 1.8H8.2a2 2 0 0 1-2-1.8z"/><path d="M9 10V7a3 3 0 0 1 6 0v3"/></symbol>
       <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.8l1.4-2h4.6l1.4 2h1.8A2.5 2.5 0 0 1 20 8.5v8a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5z"/><circle cx="12" cy="12.5" r="3.5"/></symbol>
       <symbol id="i-out" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/></symbol>
+      <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9z"/><path d="M18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z" stroke-width="1.4"/></symbol>
+      <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></symbol>
       <symbol id="i-chev" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
     </defs>
   </svg>
@@ -73,14 +75,22 @@
 
     <!-- Suchen -->
     <section class="view view-page" data-view="search" hidden>
-      <header class="nav"><h1 class="large-title">Suchen</h1></header>
-      <form id="search-form" class="group-card form-card">
-        <label class="row-field"><span>Titel</span><input id="s-titel" class="row-input" placeholder="z. B. Blade Runner" autocomplete="off"></label>
-        <label class="row-field"><span>Jahr</span><input id="s-jahr" class="row-input" inputmode="numeric" maxlength="4" placeholder="optional"></label>
-        <label class="row-field"><span>EAN</span><input id="s-ean" class="row-input tnum" inputmode="numeric" maxlength="14" placeholder="statt Titel"></label>
-      </form>
-      <button class="btn btn-primary block" id="search-btn" form="search-form" disabled>Suchen</button>
+      <header class="nav"><h1 class="large-title">Entdecken</h1>
+        <form id="search-form" class="search-field shop-field" role="search">
+          <svg><use href="#i-search"/></svg>
+          <input id="s-titel" type="search" enterkeyhint="search" placeholder="Film suchen – Titel oder EAN" autocomplete="off" aria-label="Film suchen: Titel oder EAN">
+        </form>
+      </header>
       <div id="search-results"></div>
+      <div id="entdecken">
+        <div class="section-row" style="margin-top:12px"><p class="section-title">Neuerscheinungen</p><span class="mini-hinweis" id="deck-zaehler"></span></div>
+        <div class="deck" id="deck" aria-live="polite"></div>
+        <div class="deck-knoepfe">
+          <button class="rund nein" id="deck-nein" aria-label="Überspringen"><svg><use href="#i-x"/></svg></button>
+          <button class="rund ja" id="deck-ja" aria-label="Auf die Wunschliste"><svg><use href="#i-heart"/></svg></button>
+        </div>
+        <p class="deck-hinweis">Rechts wischen: Wunschliste · links: überspringen · Streaming-Daten: JustWatch</p>
+      </div>
     </section>
 
     <!-- Listen -->
@@ -126,7 +136,7 @@
     <nav class="tabbar glass" aria-label="Bereiche">
       <span class="tab-thumb" aria-hidden="true"></span>
       <button data-tab="scan" aria-current="page"><svg><use href="#i-scan"/></svg><span>Scannen</span></button>
-      <button data-tab="search"><svg><use href="#i-search"/></svg><span>Suchen</span></button>
+      <button data-tab="search"><svg><use href="#i-spark"/></svg><span>Entdecken</span></button>
       <button data-tab="lists"><svg><use href="#i-stack"/></svg><span>Listen</span></button>
       <button data-tab="stats"><svg><use href="#i-chart"/></svg><span>Übersicht</span></button>
       <button data-tab="shop"><svg><use href="#i-bag"/></svg><span>Shop</span></button>
