@@ -887,7 +887,7 @@
       return;
     }
     knoepfe.forEach((b) => (b.disabled = false));
-    box.classList.remove("dreht");
+    box.classList.remove("wischt");
     box.innerHTML = deck.filme.slice(0, 2).reverse().map((f, i, a) => karteHtml(f, i === a.length - 1)).join("");
     $$(".karte-bild img", box).forEach((i) => { if (i.complete && i.naturalWidth) i.classList.add("loaded"); }); // schon geladen: ohne Einblenden, nichts springt
     const oben = $(".karte.oben", box);
@@ -908,7 +908,7 @@
       const mx = e.clientX - x0, my = e.clientY - y0;
       if (!richtung && (Math.abs(mx) > 8 || Math.abs(my) > 8)) {
         richtung = Math.abs(mx) > Math.abs(my) ? "x" : "y";
-        if (richtung === "x") { try { el.setPointerCapture(e.pointerId); } catch { /* egal */ } $("#deck").classList.remove("dreht"); }
+        if (richtung === "x") { try { el.setPointerCapture(e.pointerId); } catch { /* egal */ } $("#deck").classList.add("wischt"); }
       }
       if (richtung !== "x") return;
       e.preventDefault();
@@ -921,13 +921,8 @@
       if (!aktiv) return;
       aktiv = false;
       if (richtung === "x" && Math.abs(dx) > 100) { entscheiden(dx > 0); return; }
-      if (!richtung) {   // Antippen: Karte umdrehen – solange sie gedreht ist (und während der Drehung) bleibt der nächste Film versteckt
-        const box = $("#deck");
-        const gedreht = el.classList.toggle("gedreht");
-        clearTimeout(box._dreht);
-        box.classList.add("dreht");
-        if (!gedreht) box._dreht = setTimeout(() => box.classList.remove("dreht"), 650);
-      }
+      if (!richtung) el.classList.toggle("gedreht");   // Antippen: Karte umdrehen
+      $("#deck").classList.remove("wischt");
 
       el.style.transition = "";
       el.style.transform = "";
@@ -943,6 +938,7 @@
     const el = $("#deck .karte.oben");
     if (!f || !el || entscheidet) return;
     entscheidet = true;
+    $("#deck").classList.add("wischt");
     el.style.transition = "transform .32s cubic-bezier(.3,.7,.4,1), opacity .32s";
     el.style.setProperty(ja ? "--ja" : "--nein", 1);
     el.style.transform = `translateX(${ja ? 140 : -140}%) rotate(${ja ? 18 : -18}deg)`;
