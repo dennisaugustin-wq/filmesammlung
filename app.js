@@ -765,23 +765,41 @@
         ${x.hinzugefuegtAm ? `<div class="row"><span class="grow">Hinzugefügt</span><span class="value">${esc(x.hinzugefuegtAm)}</span></div>` : ""}
         ${x.notiz ? `<div class="row"><span class="grow">Notiz</span><span class="value">${esc(x.notiz)}</span></div>` : ""}
       </div>`;
-    let foot = "";
+    const foot = document.createElement("div");
+    foot.className = wish ? "knopf-paar" : "knopf-eins";
     if (wish) {
       const b = document.createElement("button");
-      b.className = "btn btn-primary"; b.textContent = "Gekauft – in die Sammlung";
+      b.className = "btn btn-primary"; b.textContent = "Gekauft";
+      b.setAttribute("aria-label", "Gekauft – in die Sammlung übertragen");
       b.addEventListener("click", async () => {
-        b.innerHTML = '<span class="spin"></span>Gekauft – in die Sammlung'; b.disabled = true;
+        b.innerHTML = '<span class="spin"></span>Gekauft'; b.disabled = true;
         try {
           const r = await api("buy", { zeile: x.zeile, titel: x.titel, jahr: x.jahr || undefined, format: x.format || undefined });
           toast(r.meldung || "In die Sammlung übertragen");
           s.close();
           state.daten = { Sammlung: null, Wunschliste: null };
           renderLists(true, true);
-        } catch (e) { toast(e.message, "err"); b.textContent = "Gekauft – in die Sammlung"; b.disabled = false; }
+        } catch (e) { toast(e.message, "err"); b.textContent = "Gekauft"; b.disabled = false; }
       });
-      foot = b;
+      foot.append(b);
     }
+    const p = document.createElement("button");
+    p.className = "btn btn-secondary"; p.textContent = "Preis-Check";
+    p.addEventListener("click", () => { s.close(); preiseChecken(x); });
+    foot.append(p);
     const s = sheet({ title: wish ? "Wunschliste" : "Sammlung", body, foot });
+  }
+
+  /** Aus Wunschliste/Sammlung direkt in den Shop: Film und Format übernehmen und sofort suchen. */
+  function preiseChecken(x) {
+    switchTab("shop");
+    shop.ean = "";
+    shop.film = { titel: x.titel, jahr: x.jahr || "", poster: state.posters[pkey(x.titel, x.jahr)] || "" };
+    shop.format = ["DVD", "Blu-ray", "4K UHD"].includes(x.format) ? x.format : "";
+    $("#shop-q").value = x.titel;
+    $("#shop-vorschlaege").innerHTML = "";
+    kompaktKopf(shop.film);
+    shopSuchen();
   }
 
 

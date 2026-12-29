@@ -423,3 +423,7 @@ button.tl-bar:hover .tl-n, button.tl-bar:focus-visible .tl-n, button.tl-bar:acti
 .kstatus { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 13px; font-weight: 600; color: var(--c); }
 .kstatus .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--c); flex: none; }
 .kstatus.s-miss { --c: var(--label-2); }
+
+/* Zwei Knöpfe nebeneinander im Detail-Fenster */
+.knopf-paar { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.knopf-eins { display: grid; }
