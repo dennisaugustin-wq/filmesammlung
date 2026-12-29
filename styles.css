@@ -531,5 +531,7 @@ button.tl-bar:hover .tl-n, button.tl-bar:focus-visible .tl-n, button.tl-bar:acti
 .karte.gedreht .dreh-hinweis, .karte.gedreht .karte-badge { opacity: 0; }
 /* Der nächste Film ist nur zu sehen, während die obere Karte weggewischt wird.
    (iPhone-Safari sortiert 3D-Karten beim Umdrehen anders – sonst blitzt er durch.) */
-.deck .karte:not(.oben) { visibility: hidden; }
-.deck.wischt .karte:not(.oben) { visibility: visible; }
+.deck .karte:not(.oben) { opacity: 0; pointer-events: none; }
+.deck .karte:not(.oben) .seite { visibility: hidden !important; transition: none !important; }
+.deck.wischt .karte:not(.oben) { opacity: 1; }
+.deck.wischt .karte:not(.oben) .seite.vorne { visibility: visible !important; }
