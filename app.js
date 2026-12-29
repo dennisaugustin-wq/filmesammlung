@@ -917,7 +917,13 @@
       if (!aktiv) return;
       aktiv = false;
       if (richtung === "x" && Math.abs(dx) > 100) { entscheiden(dx > 0); return; }
-      if (!richtung) el.classList.toggle("gedreht");   // Antippen: Karte umdrehen
+      if (!richtung) {   // Antippen: Karte umdrehen – währenddessen den nächsten Film dahinter verstecken
+        const box = $("#deck");
+        box.classList.add("dreht");
+        clearTimeout(box._dreht);
+        box._dreht = setTimeout(() => box.classList.remove("dreht"), 650);
+        el.classList.toggle("gedreht");
+      }
 
       el.style.transition = "";
       el.style.transform = "";

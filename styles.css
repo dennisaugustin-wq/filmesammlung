@@ -529,3 +529,5 @@ button.tl-bar:hover .tl-n, button.tl-bar:focus-visible .tl-n, button.tl-bar:acti
 .karte.gedreht .seite.hinten { visibility: visible; }
 .dreh-hinweis, .karte-badge { transition: opacity .15s; }
 .karte.gedreht .dreh-hinweis, .karte.gedreht .karte-badge { opacity: 0; }
+/* Beim Umdrehen nicht den nächsten Film durchblitzen lassen */
+.deck.dreht .karte:not(.oben) { visibility: hidden; }
