@@ -881,9 +881,10 @@
     try {
       let film = shop.film;
       const anfrage = shop.ean ? { ean: shop.ean } : { titel: film.titel, jahr: film.jahr || undefined, format: shop.format || undefined };
-      const [preise, info] = await Promise.all([
+      const [preise, info, abgleich] = await Promise.all([
         api("shop", anfrage),
         shop.ean ? api("scan", { ean: shop.ean }).catch(() => null) : Promise.resolve(null),
+        shop.ean ? Promise.resolve(null) : api("check", { titel: film.titel, jahr: film.jahr || undefined }).catch(() => null),
       ]);
       if (nr !== shop.anfrage) return;
       if (info) {
@@ -892,7 +893,7 @@
           film = { titel: p.titel, jahr: p.jahr || "", poster: p.poster || "", format: p.format || "" };
         }
       }
-      kompaktKopf(film);
+      kompaktKopf(film, (info && info.treffer) || (abgleich && abgleich.treffer) || []);
       shopZeigen(preise, film);
     } catch (e) {
       if (nr !== shop.anfrage) return;
@@ -905,14 +906,31 @@
   }
 
   /** Nach der Suche: Film klein oben, damit alles auf einen Bildschirm passt. */
-  function kompaktKopf(film) {
+  /** Status des Films in deinen Listen: Sammlung, Wunschliste oder noch nicht – passend zum gewählten Format. */
+  function listenStatus(treffer) {
+    const t = (treffer || []).filter((x) => x.art !== "titel_anderes_jahr");
+    const fmt = shop.ean ? "" : shop.format;
+    const passend = (x) => !fmt || !x.format || x.format === fmt;
+    const samm = t.filter((x) => x.liste === "Sammlung");
+    const wunsch = t.filter((x) => x.liste === "Wunschliste");
+    const formate = (l) => [...new Set(l.map((x) => x.format).filter(Boolean))].join(", ");
+    if (samm.some(passend)) return { k: "ok", text: `In deiner Sammlung${formate(samm.filter(passend)) ? " · " + formate(samm.filter(passend)) : ""}` };
+    if (wunsch.some(passend)) return { k: "wish", text: "Auf deiner Wunschliste" };
+    if (samm.length) return { k: "other", text: `In deiner Sammlung als ${formate(samm) || "andere Ausgabe"}` };
+    if (wunsch.length) return { k: "wish", text: `Auf der Wunschliste als ${formate(wunsch) || "andere Ausgabe"}` };
+    return { k: "miss", text: "Noch nicht in deinen Listen" };
+  }
+
+  function kompaktKopf(film, treffer) {
+    const status = treffer ? listenStatus(treffer) : null;
     const box = $("#shop-auswahl");
     const f = film || { titel: "EAN " + shop.ean, jahr: "" };
     const format = shop.ean ? (f.format || "") : "";
     box.innerHTML = `<div class="shop-kopf">
         ${posterHtml(f.titel, f.jahr, "sm", f.poster)}
         <div class="grow" style="min-width:0"><div class="kt">${esc(f.titel)}</div>
-          <div class="km">${f.jahr ? `<span>${esc(f.jahr)}</span>` : ""}${format ? `<span class="chip">${esc(format)}</span>` : ""}${shop.ean ? `<span class="tnum">${esc(shop.ean)}</span>` : ""}</div></div>
+          <div class="km">${f.jahr ? `<span>${esc(f.jahr)}</span>` : ""}${format ? `<span class="chip">${esc(format)}</span>` : ""}${shop.ean ? `<span class="tnum">${esc(shop.ean)}</span>` : ""}</div>
+          ${status ? `<div class="kstatus s-${status.k}"><span class="dot"></span>${esc(status.text)}</div>` : ""}</div>
       </div>
       ${shop.ean ? "" : `<div class="segmented kopf-fmt" data-n="4" role="radiogroup" id="kopf-fmt" aria-label="Format">
         ${FORMAT_WAHL.map((x) => `<button type="button" role="radio" data-f="${esc(x)}">${esc(x)}</button>`).join("")}
@@ -939,6 +957,7 @@
     const suchwort = shop.ean || titel;
     const links = [
       { name: "medimops (momox)", sub: "Suche schon ausgefüllt", url: `https://www.medimops.de/produkte-C0/?fcIsSearch=1&searchparam=${encodeURIComponent(shop.ean || (titel + (fw ? " " + fw : "")))}` },
+      { name: "Amazon", sub: "Suche schon ausgefüllt", url: `https://www.amazon.de/s?k=${encodeURIComponent(shop.ean || (titel + (fw ? " " + fw : "")))}&i=dvd` },
       { name: "rebuy", sub: "Suche schon ausgefüllt", url: `https://www.rebuy.de/kaufen/suchen?q=${encodeURIComponent(suchwort)}` },
     ];
     // Günstigste zuerst – inklusive Versand; Angebote ohne Versandangabe ans Ende
