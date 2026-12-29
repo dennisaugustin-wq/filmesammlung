@@ -737,40 +737,80 @@
 
   /* ------------------------------------------------------------ Entdecken: Wischen */
 
-  const deck = { filme: [], seite: 0, seiten: 1, geladen: false, laedt: false, weg: new Set() };
-  try { JSON.parse(store.get("fs_weg") || "[]").forEach((id) => deck.weg.add(id)); } catch { /* egal */ }
+  // Zwei Stapel: „Neu“ (Neuerscheinungen) und „Für euch“ (passend zur Sammlung). Übersprungenes gilt für beide.
+  const weg = new Set();
+  try { JSON.parse(store.get("fs_weg") || "[]").forEach((id) => weg.add(id)); } catch { /* egal */ }
   function wegMerken(id) {
-    deck.weg.add(id);
-    store.set("fs_weg", JSON.stringify(Array.from(deck.weg).slice(-1500)));
+    weg.add(id);
+    store.set("fs_weg", JSON.stringify(Array.from(weg).slice(-1500)));
+  }
+  const decks = {
+    neu: { modus: "neu", filme: [], seite: 0, seiten: 1, geladen: false, laedt: false },
+    euch: { modus: "euch", filme: [], leer: 0, geladen: false, laedt: false },
+  };
+  let deck = decks[store.get("fs_deck") === "euch" ? "euch" : "neu"];
+  const groesse = { h: 480, w: 340, bildH: 300 };
+
+  /** Eure häufigsten Genres – daraus sucht „Für euch“ Klassiker und Geheimtipps. */
+  function lieblingsGenres() {
+    const z = {};
+    (state.daten.Sammlung || []).forEach((x) => (state.genres[pkey(x.titel, x.jahr)] || []).forEach((g) => (z[g] = (z[g] || 0) + 1)));
+    if (!Object.keys(z).length) Object.values(state.genres).forEach((ids) => (ids || []).forEach((g) => (z[g] = (z[g] || 0) + 1)));
+    return Object.keys(z).sort((a, b) => z[b] - z[a]).slice(0, 4).map(Number);
   }
 
   async function deckLaden() {
-    if (deck.laedt) return;
-    deck.geladen = true;
-    if (!deck.filme.length) deckZeichnen();
-    deck.laedt = true;
+    const d = deck;
+    if (d.laedt) return;
+    d.geladen = true;
+    if (!d.filme.length) deckZeichnen();
+    d.laedt = true;
     try {
       let runden = 0;
-      while (deck.filme.length < 6 && deck.seite < deck.seiten && runden < 4) {
-        runden++;
-        const r = await api("entdecken", { seite: deck.seite + 1 });
-        if (r.filme === undefined) { state.entdeckenSupported = false; break; }
-        deck.seite++;
-        deck.seiten = r.seiten || deck.seite;
-        const schon = new Set(deck.filme.map((f) => f.id));
-        (r.filme || []).forEach((f) => { if (!deck.weg.has(f.id) && !schon.has(f.id)) deck.filme.push(f); });
+      if (d.modus === "neu") {
+        while (d.filme.length < 6 && d.seite < d.seiten && runden < 4) {
+          runden++;
+          const r = await api("entdecken", { seite: d.seite + 1 });
+          if (r.filme === undefined) { state.entdeckenSupported = false; break; }
+          d.seite++;
+          d.seiten = r.seiten || d.seite;
+          const schon = new Set(d.filme.map((f) => f.id));
+          (r.filme || []).forEach((f) => { if (!weg.has(f.id) && !schon.has(f.id)) d.filme.push(f); });
+        }
+      } else {
+        if (!state.daten.Sammlung) { try { await loadLists(); } catch { /* ohne Genres weiter */ } }
+        while (d.filme.length < 6 && d.leer < 3 && runden < 3) {
+          runden++;
+          const schon = new Set(d.filme.map((f) => f.id));
+          const r = await api("geschmack", { genres: lieblingsGenres(), ausser: Array.from(schon).concat(Array.from(weg).slice(-600)) });
+          if (r.filme === undefined) { state.euchSupported = false; break; }
+          const neu = (r.filme || []).filter((f) => !weg.has(f.id) && !schon.has(f.id));
+          if (!neu.length) d.leer++; else d.leer = 0;
+          d.filme.push(...neu);
+        }
       }
     } catch (e) {
-      if (/unbekannte aktion/i.test(e.message)) state.entdeckenSupported = false; else deck.fehler = e.message;
+      if (/unbekannte aktion/i.test(e.message)) state[d.modus === "neu" ? "entdeckenSupported" : "euchSupported"] = false; else d.fehler = e.message;
     }
-    finally { deck.laedt = false; }
-    deckZeichnen();
+    finally { d.laedt = false; }
+    if (d === deck) deckZeichnen();
   }
+
+  function deckWechseln(modus) {
+    if (deck.modus === modus) return;
+    deck = decks[modus];
+    store.set("fs_deck", modus);
+    syncSeg($("#deck-modus"), modus);
+    deckZeichnen();
+    if (!deck.geladen || deck.filme.length < 4) deckLaden();
+  }
+  $$("#deck-modus button").forEach((b) => b.addEventListener("click", () => deckWechseln(b.dataset.f)));
+  syncSeg($("#deck-modus"), deck.modus);
 
   /** Beschreibung so kürzen, dass sie ganz auf die Karte passt – an Satzenden, nicht mitten im Wort. */
   function kurzText(t) {
     // So viel Text, wie auf die Karte passt: Zeilen je nach Kartenhöhe, Zeichen je nach Kartenbreite
-    const w = deck.w || 340, h = deck.h || 480;
+    const w = groesse.w, h = groesse.h;
     const zeilen = h < 360 ? 2 : h < 470 ? 3 : h < 580 ? 4 : 5;
     const max = Math.round(zeilen * ((w - 28) / 7.3) * 1.1);
     t = String(t || "").replace(/\s+/g, " ").trim();
@@ -784,14 +824,22 @@
     return cut.slice(0, cut.lastIndexOf(" ")).replace(/[,;:–-]$/, "") + " …";
   }
 
+  function badgeHtml(f) {
+    if (f.art === "klassiker") return `<span class="karte-badge">Klassiker</span>`;
+    if (f.art === "tipp") return `<span class="karte-badge">Geheimtipp</span>`;
+    if (f.art === "passt" && f.grund) return `<span class="karte-badge">Weil ihr „${esc(f.grund)}“ habt</span>`;
+    return "";
+  }
+
   function karteHtml(f, oben) {
-    const genres = (f.genres || []).map((id) => GENRE_NAMEN[id]).filter(Boolean).slice(0, 3);
+    const genres = (f.genres || []).map((id) => GENRE_NAMEN[id]).filter(Boolean).slice(0, groesse.w < 300 ? 2 : 3);
     return `<article class="karte${oben ? " oben" : ""}" data-id="${f.id}" aria-label="${esc(f.titel)}">
       <div class="karte-bild">${f.poster ? `<div class="karte-blur" style="background-image:url('${esc(f.poster)}')"></div><img src="${esc(f.poster)}" alt="" draggable="false" onload="this.classList.add('loaded')">` : `<div class="ph">${esc(f.titel)}</div>`}
-        <span class="stempel ja">Wunschliste</span><span class="stempel nein">Weg</span></div>
+        <span class="stempel ja">Wunschliste</span><span class="stempel nein">Weg</span>${badgeHtml(f)}</div>
       <div class="karte-text">
         <h3>${esc(f.titel)}</h3>
         <div class="meta">${f.jahr ? `<span>${esc(f.jahr)}</span>` : ""}${f.wertung ? `<span class="tnum">★ ${esc(String(f.wertung).replace(".", ","))}</span>` : ""}${genres.map((g) => `<span class="chip">${esc(g)}</span>`).join("")}</div>
+        ${f.disc === "ja" ? `<div class="disc-zeile an">${icon("disc")}<span>Auf DVD/Blu-ray erhältlich</span></div>` : f.disc === "folgt" ? `<div class="disc-zeile">${icon("disc")}<span>Kinofilm – Disc folgt</span></div>` : ""}
         ${oben ? `<div class="stream-zeile"></div>` : ""}
         ${f.text ? `<p class="inhalt">${esc(kurzText(f.text))}</p>` : ""}
       </div>
@@ -807,14 +855,14 @@
     const frei = bar.getBoundingClientRect().top - oben - knoepfe;
     const h = Math.max(320, Math.min(640, Math.floor(frei)));
     const w = Math.min(box.parentElement.clientWidth - 32, Math.round(h * 0.72));
-    deck.h = h; deck.w = w;
+    groesse.h = h; groesse.w = w;
     // Bildbereich fest: Text, Titel oder Streaming-Zeile ändern die Covergröße nie
-    deck.bildH = h - Math.max(150, Math.min(210, Math.round(h * 0.38)));
-    box.style.setProperty("--bild-h", deck.bildH + "px");
+    groesse.bildH = h - Math.max(150, Math.min(210, Math.round(h * 0.38)));
+    box.style.setProperty("--bild-h", groesse.bildH + "px");
     box.style.height = h + "px";
     box.style.width = w + "px";
   }
-  window.addEventListener("resize", () => { const alt = deck.w; deckGroesse(); if (deck.w !== alt && deck.filme.length) deckZeichnen(); });
+  window.addEventListener("resize", () => { const alt = groesse.w; deckGroesse(); if (groesse.w !== alt && deck.filme.length) deckZeichnen(); });
 
   /** Beschreibung auf die freien Zeilen begrenzen – am Ende „…“, falls ein Satz nicht mehr ganz passt. */
   function textEinpassen(k) {
@@ -838,15 +886,17 @@
     const knoepfe = [$("#deck-ja"), $("#deck-nein")];
     if (!deck.filme.length) {
       knoepfe.forEach((b) => (b.disabled = true));
-      if (deck.laedt || !deck.geladen) { box.innerHTML = `<div class="deck-leer">${spinner("Neuerscheinungen werden geladen …")}</div>`; return; }
-      if (state.entdeckenSupported === false) {
-        box.innerHTML = `<div class="deck-leer"><p>Dafür braucht das Skript Version 4.4.</p><p class="sub">Code.gs einfügen und als neue Version bereitstellen.</p></div>`;
+      const euch = deck.modus === "euch";
+      if (deck.laedt || !deck.geladen) { box.innerHTML = `<div class="deck-leer">${spinner(euch ? "Filme für euren Geschmack werden gesucht …" : "Neuerscheinungen werden geladen …")}</div>`; return; }
+      if (state[euch ? "euchSupported" : "entdeckenSupported"] === false) {
+        box.innerHTML = `<div class="deck-leer"><p>Dafür braucht das Skript Version ${euch ? "4.7" : "4.4"}.</p><p class="sub">Code.gs einfügen und als neue Version bereitstellen.</p></div>`;
         return;
       }
-      box.innerHTML = `<div class="deck-leer"><p>${deck.fehler ? esc(deck.fehler) : "Alle Neuerscheinungen durchgesehen."}</p>
-        <button class="btn btn-secondary" id="deck-neu">Übersprungene wieder zeigen</button></div>`;
+      box.innerHTML = `<div class="deck-leer"><p>${deck.fehler ? esc(deck.fehler) : euch ? "Gerade keine weiteren Vorschläge." : "Alle Neuerscheinungen durchgesehen."}</p>
+        <button class="btn btn-secondary" id="deck-neu">${euch ? "Nochmal suchen" : "Übersprungene wieder zeigen"}</button></div>`;
       $("#deck-neu").addEventListener("click", () => {
-        deck.weg.clear(); store.set("fs_weg", null);
+        if (euch) { Object.assign(deck, { filme: [], leer: 0, fehler: "" }); deckLaden(); return; }
+        weg.clear(); store.set("fs_weg", null);
         Object.assign(deck, { filme: [], seite: 0, seiten: 1, fehler: "" });
         deckLaden();
       });
