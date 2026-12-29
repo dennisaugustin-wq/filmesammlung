@@ -808,7 +808,6 @@
   function badgeHtml(f) {
     if (f.art === "klassiker") return `<span class="karte-badge">Klassiker</span>`;
     if (f.art === "tipp") return `<span class="karte-badge">Geheimtipp</span>`;
-    if (f.art === "passt" && f.grund) return `<span class="karte-badge">Weil ihr „${esc(f.grund)}“ habt</span>`;
     return "";
   }
 
