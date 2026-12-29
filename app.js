@@ -752,16 +752,30 @@
     deckZeichnen();
   }
 
+  /** Beschreibung so kürzen, dass sie ganz auf die Karte passt – an Satzenden, nicht mitten im Wort. */
+  function kurzText(t) {
+    const max = window.innerHeight < 720 ? 120 : window.innerHeight < 820 ? 210 : 270;
+    t = String(t || "").replace(/\s+/g, " ").trim();
+    if (t.length <= max) return t;
+    const saetze = t.match(/[^.!?]+[.!?]+["“”»]?\s*/g) || [t];
+    let out = "";
+    for (const satz of saetze) { if ((out + satz).trim().length > max) break; out += satz; }
+    out = out.trim();
+    if (out.length >= max * 0.35) return out;
+    const cut = t.slice(0, max);
+    return cut.slice(0, cut.lastIndexOf(" ")).replace(/[,;:–-]$/, "") + " …";
+  }
+
   function karteHtml(f, oben) {
     const genres = (f.genres || []).map((id) => GENRE_NAMEN[id]).filter(Boolean).slice(0, 3);
     return `<article class="karte${oben ? " oben" : ""}" data-id="${f.id}" aria-label="${esc(f.titel)}">
-      <div class="karte-bild">${f.poster ? `<img src="${esc(f.poster)}" alt="" draggable="false" onload="this.classList.add('loaded')">` : `<div class="ph">${esc(f.titel)}</div>`}
+      <div class="karte-bild">${f.poster ? `<div class="karte-blur" style="background-image:url('${esc(f.poster)}')"></div><img src="${esc(f.poster)}" alt="" draggable="false" onload="this.classList.add('loaded')">` : `<div class="ph">${esc(f.titel)}</div>`}
         <span class="stempel ja">Wunschliste</span><span class="stempel nein">Weg</span></div>
       <div class="karte-text">
         <h3>${esc(f.titel)}</h3>
         <div class="meta">${f.jahr ? `<span>${esc(f.jahr)}</span>` : ""}${f.wertung ? `<span class="tnum">★ ${esc(String(f.wertung).replace(".", ","))}</span>` : ""}${genres.map((g) => `<span class="chip">${esc(g)}</span>`).join("")}</div>
         ${oben ? `<div class="stream-zeile"></div>` : ""}
-        ${f.text ? `<p class="inhalt">${esc(f.text)}</p>` : ""}
+        ${f.text ? `<p class="inhalt">${esc(kurzText(f.text))}</p>` : ""}
       </div>
     </article>`;
   }
@@ -819,36 +833,13 @@
       if (!aktiv) return;
       aktiv = false;
       if (richtung === "x" && Math.abs(dx) > 100) { entscheiden(dx > 0); return; }
-      if (!richtung) karteDetails(deck.filme[0]);
+
       el.style.transition = "";
       el.style.transform = "";
       el.style.setProperty("--ja", 0); el.style.setProperty("--nein", 0);
     };
     el.addEventListener("pointerup", ende);
     el.addEventListener("pointercancel", ende);
-  }
-
-  /** Antippen der Karte: ganzer Text in einem Fenster – die Karte selbst bleibt ruhig. */
-  function karteDetails(f) {
-    if (!f) return;
-    const genres = (f.genres || []).map((id) => GENRE_NAMEN[id]).filter(Boolean);
-    const body = `<div class="res-head">${posterHtml(f.titel, f.jahr, "lg", f.poster)}<div class="grow" style="min-width:0"><h3>${esc(f.titel)}</h3>
-        <div class="meta">${f.jahr ? `<span>${esc(f.jahr)}</span>` : ""}${f.wertung ? `<span class="tnum">★ ${esc(String(f.wertung).replace(".", ","))}</span>` : ""}</div>
-        <div class="meta" style="margin-top:6px">${genres.map((g) => `<span class="chip">${esc(g)}</span>`).join("")}</div>
-        <div class="stream-zeile"></div></div></div>
-      ${f.text ? `<p class="detail-text">${esc(f.text)}</p>` : ""}`;
-    const foot = document.createElement("div");
-    foot.className = "knopf-paar";
-    const nein = document.createElement("button");
-    nein.className = "btn btn-secondary"; nein.textContent = "Überspringen";
-    const ja = document.createElement("button");
-    ja.className = "btn btn-primary"; ja.textContent = "Wunschliste";
-    ja.setAttribute("aria-label", "Auf die Wunschliste");
-    nein.addEventListener("click", () => { s.close(); setTimeout(() => entscheiden(false), 250); });
-    ja.addEventListener("click", () => { s.close(); setTimeout(() => entscheiden(true), 250); });
-    foot.append(nein, ja);
-    const s = sheet({ title: "Neuerscheinung", body, foot });
-    streamingZeigen($("#sheet-root .stream-zeile"), { id: f.id });
   }
 
   let entscheidet = false;
