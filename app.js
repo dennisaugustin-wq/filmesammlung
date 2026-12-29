@@ -819,13 +819,36 @@
       if (!aktiv) return;
       aktiv = false;
       if (richtung === "x" && Math.abs(dx) > 100) { entscheiden(dx > 0); return; }
-      if (richtung !== "x" && Math.abs(dx) < 4) $(".inhalt", el)?.classList.toggle("offen");
+      if (!richtung) karteDetails(deck.filme[0]);
       el.style.transition = "";
       el.style.transform = "";
       el.style.setProperty("--ja", 0); el.style.setProperty("--nein", 0);
     };
     el.addEventListener("pointerup", ende);
     el.addEventListener("pointercancel", ende);
+  }
+
+  /** Antippen der Karte: ganzer Text in einem Fenster – die Karte selbst bleibt ruhig. */
+  function karteDetails(f) {
+    if (!f) return;
+    const genres = (f.genres || []).map((id) => GENRE_NAMEN[id]).filter(Boolean);
+    const body = `<div class="res-head">${posterHtml(f.titel, f.jahr, "lg", f.poster)}<div class="grow" style="min-width:0"><h3>${esc(f.titel)}</h3>
+        <div class="meta">${f.jahr ? `<span>${esc(f.jahr)}</span>` : ""}${f.wertung ? `<span class="tnum">★ ${esc(String(f.wertung).replace(".", ","))}</span>` : ""}</div>
+        <div class="meta" style="margin-top:6px">${genres.map((g) => `<span class="chip">${esc(g)}</span>`).join("")}</div>
+        <div class="stream-zeile"></div></div></div>
+      ${f.text ? `<p class="detail-text">${esc(f.text)}</p>` : ""}`;
+    const foot = document.createElement("div");
+    foot.className = "knopf-paar";
+    const nein = document.createElement("button");
+    nein.className = "btn btn-secondary"; nein.textContent = "Überspringen";
+    const ja = document.createElement("button");
+    ja.className = "btn btn-primary"; ja.textContent = "Wunschliste";
+    ja.setAttribute("aria-label", "Auf die Wunschliste");
+    nein.addEventListener("click", () => { s.close(); setTimeout(() => entscheiden(false), 250); });
+    ja.addEventListener("click", () => { s.close(); setTimeout(() => entscheiden(true), 250); });
+    foot.append(nein, ja);
+    const s = sheet({ title: "Neuerscheinung", body, foot });
+    streamingZeigen($("#sheet-root .stream-zeile"), { id: f.id });
   }
 
   let entscheidet = false;
